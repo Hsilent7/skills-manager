@@ -216,10 +216,13 @@ def change_folder(q):
     return dict(msg='已更新管理范围')
 def external_target(p):
     return any((p if e['single'] else p.parent)==Path(e['path']) for e in folders()) and available(p.parent) and not linked(p)
+def library():
+    return data/'skills'
 def scan():
     c=home/'.codex'
-    cfg=tomllib.loads(read(c/'config.toml'))
-    roots=[(c/'skills','个人'),(home/'.agents/skills','个人'),(c/'skills/.system','系统')]
+    try:cfg=tomllib.loads(read(c/'config.toml'))
+    except (OSError,tomllib.TOMLDecodeError):cfg={}
+    roots=[(library(),'独立库'),(c/'skills','个人'),(home/'.agents/skills','个人'),(c/'skills/.system','系统')]
     for plug in (c/'plugins/cache').glob('*/*'):
         if not plug.is_dir() or plug.name.startswith('plugin-'):continue
         versions=sorted(plug.glob('*/skills'),key=lambda p:p.stat().st_mtime)
@@ -235,7 +238,7 @@ def scan():
         for p in ([root] if root in singles else root.glob('*')):
             f=p/'SKILL.md'
             try:
-                if kind=='外部' and (linked(p) or linked(f) or not f.is_file()):continue
+                if kind in ('外部','独立库') and (linked(p) or linked(f) or not f.is_file()):continue
                 if not f.is_file() and not linked(p):continue
             except OSError:continue
             try:n,d=meta(p)
@@ -246,7 +249,8 @@ def scan():
                 if r.get('name')==n or Path(r.get('path',''))==f:state=r.get('enabled',True)
             src=read(data/(ident+'.json'))
             items[ident]=dict(id=ident,name=n,desc=d,path=str(p),kind='链接' if linked(p) else kind,editable=kind=='个人' and not linked(p) and not linked(root),enabled=state,source=json.loads(src) if src else None,req=(p/'requirements.txt').exists(),plugin=root.parent.parent.name if kind=='插件' else '')
-            if kind=='外部':items[ident]['editable']=True
+            if kind in ('外部','独立库'):
+                items[ident].update(editable=available(root),enabled=True)
     return items
 def backup(p):
     check(not any(linked(x) for x in p.rglob('*')),'含链接，未执行复制')
@@ -271,9 +275,10 @@ def git(*args):
     check(not r.returncode,'GitHub 访问失败，请检查网络、公开仓库地址和分支。'+r.stderr.decode(errors='replace')[-240:])
     return r.stdout.decode().strip()
 def install_root(value):
-    default=home/'.codex/skills'
+    default=library()
     if not value or Path(value)==default:return default
     path=Path(value)
+    if path==home/'.codex/skills' and available(path):return path
     check(path.is_absolute() and len(path.drive)==2 and available(path),'安装目录不可用，请重新选择本地文件夹')
     check(not (path/'SKILL.md').exists(),'请选存放多个技能的上级文件夹')
     if not any(not e['single'] and Path(e['path'])==path for e in folders()):
@@ -331,7 +336,7 @@ def fetch(url,action,item,location=''):
         check(re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}',n) and not os.path.isreserved(n) if hasattr(os.path,'isreserved') else re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}',n),'名称无效')
         check(not re.fullmatch(r'(?i:con|prn|aux|nul|com[0-9]|lpt[0-9])',n),'Windows 保留名称')
         if not item:parent=install_root(location)
-        if parent==home/'.codex/skills':parent.mkdir(parents=True,exist_ok=True)
+        if parent==library():parent.mkdir(parents=True,exist_ok=True)
         check(available(parent),'目录已断开或位于链接下，请重新选择')
         dest=parent/n
         if item:
@@ -339,7 +344,7 @@ def fetch(url,action,item,location=''):
             check(n==item['name'],'技能名称不匹配')
         else:
             check(not os.path.lexists(dest),'同名目录已存在')
-            if parent!=home/'.codex/skills' and not external_target(dest):
+            if parent not in (library(),home/'.codex/skills') and not external_target(dest):
                 change_folder(dict(a='folder',id=str(parent)))
         with tempfile.TemporaryDirectory(dir=dest.parent) as stage:
             new=Path(stage)/'new'
@@ -416,6 +421,11 @@ def run(q):
             path=Path(x['path'])
             if x['kind']=='外部' and folder in (path,path.parent):
                 check(not linked_any(path),'请先取消平台关联，再移除目录')
+    if a=='setup-folder':
+        path=install_root(q['id'])
+        if path not in (library(),home/'.codex/skills') and not any(Path(e['path'])==path for e in folders()):
+            return change_folder(dict(a='folder',id=str(path)))
+        return dict(msg='目录已就绪')
     if a in ('folder','forget'):return change_folder(q)
     if a=='browse':
         script="""Add-Type -AssemblyName System.Windows.Forms
@@ -430,7 +440,7 @@ if($d.ShowDialog() -eq 'OK'){[Console]::Write([Convert]::ToBase64String([Text.En
     items=scan()
     if a=='list':
         records=backups()
-        return dict(items=list(items.values()),folders=[dict(e,online=available(Path(e['path']))) for e in folders()],backups=records,trash=[k for k in records if (data/'backups'/k/'removed').exists()])
+        return dict(library=str(library()),codex=str(home/'.codex/skills') if available(home/'.codex/skills') else '',items=list(items.values()),folders=[dict(e,online=available(Path(e['path']))) for e in folders()],backups=records,trash=[k for k in records if (data/'backups'/k/'removed').exists()])
     if a=='purge':
         check(q.get('confirm')==q['id'] and q['id'] in backups(),'请确认要删除的版本')
         discard(data/'backups'/q['id'])
@@ -438,7 +448,7 @@ if($d.ShowDialog() -eq 'OK'){[Console]::Write([Convert]::ToBase64String([Text.En
     if a=='install':return dict(msg=fetch(q['url'],a,None,q.get('id') or ''))
     if a=='restore':
         p=Path(backups()[q['id']])
-        check((p.parent in [home/'.codex/skills',home/'.agents/skills'] and not linked(p.parent)) or external_target(p),'请先重新添加原技能目录或连接磁盘')
+        check((p.parent in [library(),home/'.codex/skills',home/'.agents/skills'] and not linked(p.parent)) or external_target(p),'请先重新添加原技能目录或连接磁盘')
         src=data/'backups'/q['id']/p.name
         meta(src)
         if os.path.lexists(p):
@@ -467,6 +477,7 @@ if($d.ShowDialog() -eq 'OK'){[Console]::Write([Convert]::ToBase64String([Text.En
         check(external_target(p) and (a in ('remove','backup') or (a in ('check','update') and i['source'])),'该外部技能不支持此操作')
         check(not (p/'.git').exists(),'此目录含 Git 仓库，请使用移除目录取消管理')
     if a=='toggle':
+        check(i['kind']=='个人','仅 Codex 个人技能支持此开关')
         f=home/'.codex/config.toml'
         raw=read(f)
         doc=tomlkit.parse(raw)

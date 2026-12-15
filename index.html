@@ -6,29 +6,29 @@
 <main><header><div><h1 id="title">全部技能</h1><small id="sub"></small></div><button onclick="load()">↻　刷新</button><button class=primary onclick="install()">＋ 导入技能</button></header><section><input id="search" placeholder="搜索技能名称、用途或目录…" oninput="draw()"><button onclick="filterOnly()" id="only">仅可管理</button></section><article id="task" style="display:none;margin-bottom:18px;overflow-wrap:anywhere" role="status"></article><div id="grid"></div></main><dialog id="modal"></dialog><div id="toast"></div>
 <script>
 const $=s=>document.getElementById(s),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
-let folders=[],trash=[],list=[],backs={},tab=0,only=true,favs=JSON.parse(localStorage.favs||'[]'),timer
+let libraryPath='',codexPath='',folders=[],trash=[],list=[],backs={},tab=0,only=true,favs=JSON.parse(localStorage.favs||'[]'),timer
 const cn={'ppt-master':'将文档或主题制作成可编辑的 PowerPoint，支持模板、图表和演讲备注。','netease-uu-booster':'网易 UU 加速器提供的本地技能。','imagegen':'生成和编辑图片，制作插画、透明素材及视觉草图。','skill-creator':'创建或修改自定义技能。','skill-installer':'从 GitHub 下载并安装技能。','openai-docs':'查询 OpenAI 和 Codex 官方使用文档。',presentations:'制作、编辑和检查演示文稿。',documents:'创建和编辑 Word 文档。',spreadsheets:'处理表格、公式与数据图表。',pdf:'读取、生成和检查 PDF 文档。',visualize:'创建交互式图表与可视化演示。'}
 async function api(a,id,url){let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Key':'TOKEN_VALUE'},body:JSON.stringify({a,id,url,confirm:a==='purge'?id:undefined})});let d=await r.json();if(d.error)throw Error(d.error);return d}
 function toast(s){clearTimeout(timer);$('toast').textContent=s;timer=setTimeout(()=>$('toast').textContent='',5500)}
-async function load(){try{let d=await api('list');list=d.items;folders=d.folders||[];trash=d.trash||[];backs=d.backups;draw()}catch(e){toast(e.message)}}
+async function load(){try{let d=await api('list');libraryPath=d.library;codexPath=d.codex;list=d.items;folders=d.folders||[];trash=d.trash||[];backs=d.backups;draw()}catch(e){toast(e.message)}}
 function filterOnly(){only=!only;draw()}
 function star(id){favs=favs.includes(id)?favs.filter(x=>x!=id):[...favs,id];localStorage.favs=JSON.stringify(favs);draw()}
 function draw(){
-let groups=[list,list.filter(x=>['个人','项目','链接','外部'].includes(x.kind)),list.filter(x=>favs.includes(x.id)),list.filter(x=>x.kind=='插件'),list.filter(x=>x.kind=='系统'),Object.keys(backs).sort().reverse()],names=['全部技能','我的安装','收藏夹','插件技能','系统技能','备份中心']
+let groups=[list,list.filter(x=>['独立库','个人','项目','链接','外部'].includes(x.kind)),list.filter(x=>favs.includes(x.id)),list.filter(x=>x.kind=='插件'),list.filter(x=>x.kind=='系统'),Object.keys(backs).sort().reverse()],names=['全部技能','我的安装','收藏夹','插件技能','系统技能','备份中心']
 $('nav').innerHTML=names.map((n,j)=>'<button class="'+(j==tab?'on':'')+'" onclick="tab='+j+';only=false;search.value=\'\';draw()">'+['▦','◇','☆','⊞','⚙','↺'][j]+'　'+n+'<b>'+groups[j].length+'</b></button>').join('')
 $('title').textContent=tab===0&&only?'可管理的技能':names[tab];$('only').className=only?'on':'';$('only').hidden=tab==5
 $('only').textContent=only?'取消筛选':'仅可管理'
 let q=$('search').value.toLowerCase(),arr=groups[tab].filter(x=>tab==5?(backs[x]+x).toLowerCase().includes(q):(!only||x.editable)&&[x.name,x.desc,x.path,cn[x.name],x.plugin].join(' ').toLowerCase().includes(q))
 $('sub').textContent=arr.length+' 项 · '+(tab==5?'回收站与历史备份 · 永久删除仅影响所选版本':'按本机文件扫描，插件缓存不代表已启用')
 $('grid').innerHTML=arr.map(x=>tab==5?backupCard(x):
-`<article><header><i>${esc(x.name[0]?.toUpperCase())}</i><div><h3>${esc(x.name)}</h3><small>${esc(x.kind+' '+x.plugin)}</small></div><button aria-label="收藏" class="star ${favs.includes(x.id)?'fav':''}" onclick="star('${x.id}')">${favs.includes(x.id)?'★':'☆'}</button></header><p>${esc(cn[x.name]||x.desc)}</p><footer><span class="${x.editable&&x.enabled?'green':''}">${x.kind==='外部'?'外部目录':x.editable?(x.enabled?'● 已启用':'○ 已禁用'):'只读'}${list.filter(y=>x.name==y.name).length>1?' · 同名':''}</span>${x.editable&&x.kind!=='外部'?`<button onclick="act('toggle','${x.id}')">${x.enabled?'禁用':'启用'}</button>`:''}${x.editable&&x.enabled?`<button style="background:#efeaff;padding:6px 9px" onclick="launchSkill('${x.id}')">选择 AI</button>`:''}<button onclick="detail('${x.id}')">详情 ›</button></footer></article>`).join('')||'<p>暂无匹配项目</p>'}
+`<article><header><i>${esc(x.name[0]?.toUpperCase())}</i><div><h3>${esc(x.name)}</h3><small>${esc(x.kind+' '+x.plugin)}</small></div><button aria-label="收藏" class="star ${favs.includes(x.id)?'fav':''}" onclick="star('${x.id}')">${favs.includes(x.id)?'★':'☆'}</button></header><p>${esc(cn[x.name]||x.desc)}</p><footer><span class="${x.editable&&x.enabled?'green':''}">${x.kind==='独立库'?'本地技能':x.kind==='外部'?'外部目录':x.editable?(x.enabled?'● 已启用':'○ 已禁用'):'只读'}${list.filter(y=>x.name==y.name).length>1?' · 同名':''}</span>${x.editable&&x.kind==='个人'?`<button onclick="act('toggle','${x.id}')">${x.enabled?'禁用':'启用'}</button>`:''}${x.editable&&x.enabled?`<button style="background:#efeaff;padding:6px 9px" onclick="launchSkill('${x.id}')">选择 AI</button>`:''}<button onclick="detail('${x.id}')">详情 ›</button></footer></article>`).join('')||'<p>暂无匹配项目</p>'}
 function show(html){$('modal').innerHTML=html+'<br><button onclick="modal.close()">关闭</button>';$('modal').showModal()}
 
 
 
 function skillPrompt(x){
  const path=x.path+'\\SKILL.md'
- return x.kind==='外部'||list.some(y=>y.id!==x.id&&y.name===x.name)||!/^[a-zA-Z0-9_-]+$/.test(x.name)
+ return x.kind!=='个人'||list.some(y=>y.id!==x.id&&y.name===x.name)||!/^[a-zA-Z0-9_-]+$/.test(x.name)
  ?'请读取并使用「'+path+'」中的技能。 ':'$'+x.name+' '
 }
 
@@ -194,7 +194,7 @@ async function exportAI(){
  }catch(e){$('hint').textContent=e.message}
 }
 function folderView(){
- show(`<h2>技能文件夹</h2><p>选择单个含 SKILL.md 的文件夹，或存放多个技能的上级目录。只扫描直接子目录。添加后可在「我的安装」管理，不会自动注册到 Codex。</p>
+ show(`<h2>技能文件夹</h2><button onclick="welcome()">初始设置</button><p>独立库 · ${esc(libraryPath)}</p><p>选择单个含 SKILL.md 的文件夹，或存放多个技能的上级目录。只扫描直接子目录。添加后可在「我的安装」管理，需要在目标平台中另行关联。</p>
  <input id="pathBox" placeholder="粘贴本地文件夹的完整路径">
  <header style="margin-top:10px"><button onclick="folderAction('browse')">浏览…</button><button class="primary" onclick="folderAction('folder')">添加文件夹</button></header>
  <p class="red" id="folderErr"></p>
@@ -221,12 +221,12 @@ function detail(id){let x=list.find(y=>y.id==id);show('<h2>'+esc(x.name)+'</h2><
 
 let retryFolder=''
 function install(){
- const saved=localStorage.getItem('installFolder')||''
+ const saved=localStorage.getItem('installFolder')??(codexPath&&list.some(x=>x.kind==='个人'&&x.path.startsWith(codexPath))?codexPath:'')
  const path=retryFolder||saved
  show(`<h2>从 GitHub 导入</h2><label>公开仓库或技能网址<input id="url" value="${esc(lastUrl)}" placeholder="https://github.com/owner/repo"></label>
- <p>安装位置</p><select id="places" style="width:100%;padding:10px" onchange="$('dest').value=this.value">
- <option value="">Codex 个人技能目录（默认）</option>${folders.filter(f=>!f.single&&f.online).map(f=>`<option value="${esc(f.path)}">${esc(f.path)}</option>`).join('')}<option value="">自定义目录…</option></select>
- <p><input id="dest" placeholder="留空使用 Codex 默认目录，或粘贴已有目录路径" value="${esc(path)}" oninput="$('places').selectedIndex=this.value?$('places').length-1:0"></p>
+ <p>安装位置</p><small>独立技能库 · ${esc(libraryPath)}</small><select id="places" style="width:100%;padding:10px" onchange="$('dest').value=this.value">
+ <option value="">独立技能库（默认）</option>${codexPath?`<option value="${esc(codexPath)}">Codex 个人目录</option>`:''}${folders.filter(f=>!f.single&&f.online).map(f=>`<option value="${esc(f.path)}">${esc(f.path)}</option>`).join('')}<option value="">自定义目录…</option></select>
+ <p><input id="dest" placeholder="留空使用独立库，或粘贴已有目录路径" value="${esc(path)}" oninput="$('places').selectedIndex=this.value?$('places').length-1:0"></p>
  <header><button onclick="chooseDest()">浏览文件夹…</button><label><input type="checkbox" style="width:auto" id="remember" ${saved?'checked':''}> 记住安装位置</label></header>
  <p>会在所选目录下新建技能子文件夹，并将该目录加入管理范围。外部技能按实际路径调用，可在 AI 平台中关联。</p>
  <button class="primary" onclick="startImport()">开始安装</button><p id="destErr" class="red"></p>`)
@@ -270,7 +270,32 @@ if(['install','update','check'].includes(a)){
  return
 }if(['restore','remove','update'].includes(a)&&!confirm('将'+({restore:'恢复备份并替换现有文件',remove:'此技能移入备份中心，可随时恢复',update:'备份并用远程版本替换本地文件'})[a]+'，确定继续？'))return;$('modal').close();toast('正在处理…');try{toast((await api(a,id,url)).msg);await load()}catch(e){toast(e.message)}}
 async function quitApp(){if(confirm('退出本机管理服务？')){await api('quit');document.body.textContent='服务已退出，可以关闭页面。'}}
-load();monitor()
+
+function welcome(){
+ show(`<small>Skills Manager · 初始设置</small><h2>把技能放在哪里？</h2>
+ <p>无需安装任何指定的 AI 软件。技能保存在本机，可按需共享给多个平台。</p>
+ <article><h3>使用独立技能库</h3><p style="height:auto;overflow-wrap:anywhere">${esc(libraryPath)}</p><button class="primary" onclick="finishSetup('')">使用独立库</button></article>
+ <p>已有技能？添加包含多个技能的文件夹，即可原地管理并作为默认安装位置。不会移动已有文件。</p>
+ <header><button onclick="setupFolder()">选择已有目录</button>${codexPath?'<button onclick="finishSetup(codexPath)">沿用 Codex 目录</button>':''}</header>
+ <p id="setupError" class="red"></p><button onclick="settingsAI()">查看和检测 AI 平台</button>`)
+}
+function finishSetup(path){
+ localStorage.setItem('installFolder',path)
+ localStorage.setItem('configured','1')
+ $('modal').close()
+ toast(path?'已设置默认安装目录':'已选择独立技能库，首次安装时自动创建')
+}
+async function setupFolder(){
+ try{
+ const d=await api('browse')
+ if(!d.path)return
+ if([libraryPath,codexPath].includes(d.path))return finishSetup(d.path===libraryPath?'':d.path)
+ if(!folders.some(f=>f.path===d.path&&!f.single))await api('setup-folder',d.path)
+ finishSetup(d.path);await load()
+ }catch(e){$('setupError').textContent=e.message}
+}
+load().then(()=>{if(libraryPath&&!localStorage.configured&&!localStorage.installFolder&&!list.some(x=>x.editable)&&!folders.length&&!Object.keys(backs).length)welcome()});monitor()
+
 </script></html>
 
 
