@@ -1,0 +1,13 @@
+local/
+build/
+dist/
+__pycache__/
+*.spec
+*.zip
+*.exe
+.venv/
+.env
+publish.cmd
+THIRD-PARTY.txt
+SHA256SUMS.txt
+启动技能管理中心.cmd
