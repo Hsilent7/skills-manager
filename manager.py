@@ -9,6 +9,17 @@ app=Flask(__name__,static_folder=None)
 app.config['MAX_CONTENT_LENGTH']=16384
 key=secrets.token_hex(24)
 lock=threading.Lock()
+job_lock=threading.Lock()
+job={}
+def progress(message):
+    with job_lock:job.update(message=message)
+def download(q):
+    try:
+        result=run(q)
+        state,message='done',result['msg']
+    except Exception as e:
+        state,message='error',str(e)
+    with job_lock:job.update(state=state,message=message)
 def check(ok,msg):
     if not ok: raise ValueError(msg)
 def read(p):
@@ -25,6 +36,186 @@ def meta(p):
     check(isinstance(d,dict) and isinstance(d.get('name'),str) and isinstance(d.get('description'),str),'缺少名称或说明')
     return d['name'],d['description'].strip()
 def linked(p):return p.is_symlink() or p.is_junction()
+def doubao(p,action='info',platform='doubao'):
+    entry=profiles()[platform]
+    check(entry['root'],'请先设置技能目录')
+    root=Path(entry['root'])
+    if root==p.parent or (platform=='codex' and p.parent==home/'.agents/skills'):return dict(state='shared',path=str(p))
+    dest=root/p.name
+    record=data/(platform+'-links')/(hashlib.sha256(str(p).encode()).hexdigest()+'.txt')
+    check(not linked(root.parent) and not linked(root) and root.resolve()==root,'平台目录是链接，已停止操作')
+    check(not root.is_relative_to(p) and not p.is_relative_to(root),'技能与平台目录重叠')
+    def state():
+        if platform=='doubao' and p.parent==home/'.agents/skills':return 'shared'
+        if not os.path.lexists(dest):return 'free'
+        if dest.is_junction() and dest.resolve()==p.resolve() and read(record)==str(dest):return 'linked'
+        return 'occupied'
+    if action=='connect':
+        import _winapi
+        check(state()=='free' and available(p) and not linked(p/'SKILL.md'),'目录已占用或技能不可用')
+        meta(p)
+        root.mkdir(parents=True,exist_ok=True)
+        check(available(root),'目标目录不可用')
+        _winapi.CreateJunction(str(p),str(dest))
+        try:save(record,str(dest))
+        except Exception:
+            dest.rmdir()
+            raise
+        check(state()=='linked','未能验证目录联接')
+    if action=='disconnect':
+        check(state()=='linked','只允许取消本程序创建的关联')
+        dest.rmdir()
+        record.unlink(missing_ok=True)
+    return dict(state=state(),path=str(p if state()=='shared' else dest))
+def profiles():
+    out={}
+    for k,name,sub in [('codex','Codex','.codex'),('doubao','豆包','Doubao'),('claude','Claude Code','.claude'),('cursor','Cursor','.cursor')]:
+        out[k]=dict(name=name,root=str(home/sub/'skills'),exe='',url='')
+    out['doubao']['url']=read(data/'doubao.txt') or 'https://www.doubao.com/'
+    out.update(json.loads(read(data/'platforms.json') or '{}'))
+    return out
+def linked_any(p):
+    for k,v in profiles().items():
+        if v['root'] and (Path(v['root'])/p.name).is_junction():
+            if (Path(v['root'])/p.name).resolve()==p.resolve():return True
+    return False
+def detect(k,v):
+    if v['exe']:return v['exe'] if Path(v['exe']).is_file() else ''
+    if k=='doubao':
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r'Software\Microsoft\Windows\CurrentVersion\App Paths\Doubao.exe') as h:
+                return winreg.QueryValue(h,None).strip('"')
+        except OSError:pass
+        for short in [home/'Desktop/豆包.lnk',home/'OneDrive/Desktop/豆包.lnk']:
+            if short.is_file():return str(short)
+    cmd=shutil.which(k) if k in ('codex','cursor','claude') else None
+    if cmd and k=='cursor' and len(Path(cmd).parents)>3:
+        exe=Path(cmd).parents[3]/'Cursor.exe'
+        if exe.is_file():return str(exe)
+    return cmd or ''
+def discover(cfg):
+    catalog={
+        'Visual Studio Code':('code','Visual Studio Code','Microsoft VS Code'),
+        'Windsurf':('windsurf',),'Trae':('trae','trae cn','trae-cn'),
+        'Kiro':('kiro',),'Antigravity':('antigravity','Google Antigravity'),
+        'Gemini CLI':('gemini',),'OpenCode':('opencode',),'Qwen Code':('qwen',),
+        'Kimi':('kimi','kimi 智能助手'),'Ollama':('ollama',),'LM Studio':('lm studio',),
+        'ChatGPT':('chatgpt',),'Claude Desktop':('claude desktop','claude'),
+        'Cherry Studio':('cherry studio',),'腾讯元宝':('腾讯元宝','yuanbao'),
+        '千问':('千问','通义千问'),'DeepSeek':('deepseek',),'AnythingLLM':('anythingllm',),
+        'DeepSeek Harness':('deepseek harness','deep seek harness','deepseek-harness','deepseekharness'),
+        'Zed':('zed',),'WorkBuddy':('workbuddy',),'CodeBuddy':('codebuddy',)}
+    known={v['name'].casefold() for v in cfg.values()}
+    used={Path(s) for k,v in cfg.items() if (s:=detect(k,v))}
+    hits={}
+    def add(name,path):
+        if name.casefold() in known or name in hits or path in used:return
+        if len(path.drive)!=2 or not path.is_file():return
+        key=hashlib.sha256((name+str(path)).encode()).hexdigest()[:24]
+        hits[name]=dict(name=name,exe=str(path),key=key)
+    aliases={alias.casefold():name for name,values in catalog.items() for alias in values}
+    for alias,name in aliases.items():
+        if alias=='claude':continue
+        found=shutil.which(alias,path=os.environ.get('PATH',''))
+        if found:
+            f=Path(found)
+            if f.suffix.lower() not in ('.cmd','.exe'):continue
+            if f.suffix.lower()=='.cmd':
+                for parent in list(f.parents)[:4]:
+                    if (parent/(alias+'.exe')).is_file():
+                        f=parent/(alias+'.exe')
+                        break
+            add(name,f)
+    menus=[home/'Desktop',home/'OneDrive/Desktop',Path(os.environ.get('PUBLIC','C:/Users/Public'))/'Desktop']
+    for env in ('APPDATA','ProgramData'):
+        if os.getenv(env):menus.append(Path(os.environ[env])/'Microsoft/Windows/Start Menu/Programs')
+    for folder in menus:
+        for f in folder.glob('*.lnk' if folder.name=='Desktop' else '**/*.lnk'):
+            name=aliases.get(f.stem.casefold())
+            if name:add(name,f)
+    return list(hits.values())
+
+def platform_api(q):
+    a=q['a']
+    cfg=profiles()
+    k=q.get('id') or secrets.token_hex(8)
+    v=cfg.get(k,{})
+    if a in ('ai-discover','ai-import'):
+        rows=discover(cfg)
+        if a=='ai-discover':return dict(rows=rows)
+        chosen=set(q['url']['ids'])
+        selected=[x for x in rows if x['key'] in chosen]
+        check(chosen and len(selected)==len(chosen),'检测结果已变化，请重新检测')
+        for row in selected:
+            cfg[secrets.token_hex(8)]=dict(name=row['name'],exe=row['exe'],root='',url='')
+        save(data/'platforms.json',json.dumps(cfg))
+        return dict(msg=f'已导入 {len(selected)} 个平台')
+    if a=='ai-list':
+        return dict(rows=[dict(**x,key=i,found=detect(i,x)) for i,x in cfg.items()],tools={n:bool(shutil.which(n)) for n in ('node','npm','python','git')})
+    if a=='ai-start':
+        exe=detect(k,v)
+        check(exe and Path(exe).suffix.lower() in ('.exe','.lnk','.cmd'),'请配置本机启动程序')
+        os.startfile(exe)
+        return dict(msg='已请求启动')
+    if a in ('ai-save','ai-delete'):
+        check(k in cfg or not q.get('id'),'平台已变更，请刷新')
+        params=q.get('url') or {}
+        if v and (a=='ai-delete' or params.get('root')!=v['root']):
+            check(not any((data/(k+'-links')).glob('*.txt')),'请先取消该平台下的关联')
+        if a=='ai-delete':
+            check(k not in ('codex','doubao','claude','cursor'),'内置平台不可删除')
+            del cfg[k]
+        else:
+            x={n:params[n].strip().strip('"') for n in ('name','root','url','exe')}
+            check(x['name'] and x['name']!='其他' and not any(i!=k and row['name'].casefold()==x['name'].casefold() for i,row in cfg.items()),'请输入不重复的平台名')
+            check(not x['url'] or re.fullmatch(r'https://[\w.-]+(?:/[^\s]*)?',x['url']),'请使用 HTTPS 网址')
+            if x['exe']:
+                f=Path(x['exe'])
+                check(len(f.drive)==2 and f.is_absolute() and (f.suffix.lower() in ('.exe','.lnk') or x['exe']==v.get('exe')) and f.is_file(),'请选择本地 EXE 或快捷方式')
+            if x['root']:
+                r=Path(x['root'])
+                check(r.is_absolute() and len(r.drive)==2 and r.parent!=r and not linked(r) and r.resolve()==r and (not r.exists() or r.is_dir()),'请使用本地技能目录的绝对路径')
+                check(not any(i!=k and Path(row['root'])==r for i,row in cfg.items()),'目录已被其他平台使用')
+            cfg[k]=x
+        save(data/'platforms.json',json.dumps(cfg))
+        return dict(msg='平台设置已更新')
+    items=scan()
+    rows=[]
+    for i,x in items.items():
+        if not x['editable']:continue
+        p=Path(x['path'])
+        try:
+            action='info'
+            if i in q.get('url',{}).get('ids',[]):action={'ai-add':'connect','ai-drop':'disconnect'}.get(a,'info')
+            meta(p)
+            status=doubao(p,action,k)
+            rows.append(dict(id=i,name=x['name'],path=str(p),state=status['state'],req=x['req']))
+        except Exception as e:rows.append(dict(id=i,name=x['name'],path=str(p),state='error',error=str(e)))
+    return dict(rows=rows)
+def folders():
+    return json.loads(read(data/'folders.json') or '[]')
+def available(p):
+    try:return p.is_dir() and not linked(p) and p.resolve()==p
+    except OSError:return False
+def change_folder(q):
+    entries=folders()
+    raw=q['id'].strip().strip('"')
+    if q['a']=='forget':
+        entries=[e for e in entries if e['path']!=raw]
+    else:
+        p=Path(raw)
+        check(p.is_absolute() and len(p.drive)==2 and p.is_dir() and not linked(p),'请选择存在的本地文件夹')
+        p=p.resolve()
+        blocked=[home/'.codex',home/'.agents/skills',data,base,Path(os.getenv('WINDIR','C:/Windows'))]
+        check(p.parent!=p and p!=home and not any(p.is_relative_to(x.resolve()) or x.resolve().is_relative_to(p) for x in blocked),'请选择独立的技能目录，不能与内置目录或程序目录重叠')
+        check(not any(p.is_relative_to(e['path']) or Path(e['path']).is_relative_to(p) for e in entries),'该目录已添加或与已添加目录重叠')
+        entries.append(dict(path=str(p),single=(p/'SKILL.md').is_file()))
+        if q['a']=='validate':return p
+    save(data/'folders.json',json.dumps(entries))
+    return dict(msg='已更新管理范围')
+def external_target(p):
+    return any((p if e['single'] else p.parent)==Path(e['path']) for e in folders()) and available(p.parent) and not linked(p)
 def scan():
     c=home/'.codex'
     cfg=tomllib.loads(read(c/'config.toml'))
@@ -34,10 +225,19 @@ def scan():
         versions=sorted(plug.glob('*/skills'),key=lambda p:p.stat().st_mtime)
         if versions:roots.append((versions[-1],'插件'))
     items={}
+    singles=set()
+    for e in folders():
+        path=Path(e['path'])
+        if available(path):
+            roots.append((path,'外部'))
+            if e['single']:singles.add(path)
     for root,kind in roots:
-        for p in root.glob('*'):
+        for p in ([root] if root in singles else root.glob('*')):
             f=p/'SKILL.md'
-            if not f.is_file() and not linked(p):continue
+            try:
+                if kind=='外部' and (linked(p) or linked(f) or not f.is_file()):continue
+                if not f.is_file() and not linked(p):continue
+            except OSError:continue
             try:n,d=meta(p)
             except Exception as e:n,d=p.name,'链接目标不可用或缺少 SKILL.md' if linked(p) else str(e)
             ident=hashlib.sha256(str(p).encode()).hexdigest()[:20]
@@ -46,20 +246,41 @@ def scan():
                 if r.get('name')==n or Path(r.get('path',''))==f:state=r.get('enabled',True)
             src=read(data/(ident+'.json'))
             items[ident]=dict(id=ident,name=n,desc=d,path=str(p),kind='链接' if linked(p) else kind,editable=kind=='个人' and not linked(p) and not linked(root),enabled=state,source=json.loads(src) if src else None,req=(p/'requirements.txt').exists(),plugin=root.parent.parent.name if kind=='插件' else '')
+            if kind=='外部':items[ident]['editable']=True
     return items
 def backup(p):
     check(not any(linked(x) for x in p.rglob('*')),'含链接，未执行复制')
     b=data/'backups'/(datetime.datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+secrets.token_hex(3))
     shutil.copytree(p,b/p.name)
     save(b/'target',str(p))
+    return b
 def backups():
-    return {b.parent.name:read(b) for b in (data/'backups').glob('*/target')}
+    return {b.parent.name:read(b) for b in (data/'backups').glob('*/target')
+            if re.fullmatch(r'[0-9]{8}-[0-9]{6}-[a-f0-9]{6}',b.parent.name) and not linked(b.parent)}
+def discard(b):
+    root=data/'backups'
+    check(not linked(data) and not linked(root) and not linked(b) and b.resolve().parent==root.resolve()
+          and b.name in backups() and not any(linked(x) for x in b.rglob('*')),'备份路径异常，已停止删除')
+    shutil.rmtree(b)
 def git(*args):
     check(shutil.which('git'),'在线安装和更新需要先安装 Git for Windows')
-    r=subprocess.run(['git',*args],capture_output=True,timeout=100,creationflags=0x08000000,env={**os.environ,'GIT_TERMINAL_PROMPT':'0'})
-    check(not r.returncode,'GitHub 访问失败，请检查网络、仓库和分支')
+    try:
+        r=subprocess.run(['git','-c','credential.interactive=false',*args],capture_output=True,timeout=30 if args[0]=='ls-remote' else 100,creationflags=0x08000000,env={**os.environ,'GIT_TERMINAL_PROMPT':'0'})
+    except subprocess.TimeoutExpired:
+        raise ValueError('连接或下载超时，请检查 GitHub 网络后重试')
+    check(not r.returncode,'GitHub 访问失败，请检查网络、公开仓库地址和分支。'+r.stderr.decode(errors='replace')[-240:])
     return r.stdout.decode().strip()
-def fetch(url,action,item):
+def install_root(value):
+    default=home/'.codex/skills'
+    if not value or Path(value)==default:return default
+    path=Path(value)
+    check(path.is_absolute() and len(path.drive)==2 and available(path),'安装目录不可用，请重新选择本地文件夹')
+    check(not (path/'SKILL.md').exists(),'请选存放多个技能的上级文件夹')
+    if not any(not e['single'] and Path(e['path'])==path for e in folders()):
+        change_folder(dict(a='validate',id=value))
+    return path
+def fetch(url,action,item,location=''):
+    parent=Path(item['path']).parent if item else install_root(location)
     m=re.fullmatch(r'https://github.com/([\w-]+)/([\w.-]+)(?:/tree/([\w.-]+)/([\w./-]+))?/?',url)
     check(m,'请输入 GitHub 仓库或 /tree/main/技能目录 的完整网址')
     owner,repo,branch,sub=m.groups()
@@ -67,25 +288,59 @@ def fetch(url,action,item):
     check('..' not in sub and not sub.startswith('-') and not (branch or '').startswith('-'),'路径无效')
     remote=f'https://github.com/{owner}/{repo}'
     ref='refs/heads/'+branch if branch else 'HEAD'
-    sha=git('ls-remote',remote,ref).split()
-    check(sha,'找不到分支')
-    if action=='check':return '当前已是最新版' if sha[0]==item['source']['sha'] else '远程仓库有新提交，可备份后更新'
+    if action=='check':
+        sha=git('ls-remote',remote,ref).split()
+        check(sha,'找不到分支')
+        return '当前已是最新版' if sha[0]==item['source']['sha'] else '远程仓库有新提交，可备份后更新'
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp)/'repo'
-        git('clone','--depth=1','--filter=blob:none','--no-checkout',*(['--branch',branch] if branch else []),remote,str(root))
-        git('-C',str(root),'checkout','HEAD','--',sub or '.')
+        import zipfile
+        progress('正在通过 GitHub 官方 ZIP 接口下载')
+        archive=Path(tmp)/'source.zip'
+        endpoint=f'https://api.github.com/repos/{owner}/{repo.removesuffix(".git")}/zipball/'+(branch or '')
+        try:
+            subprocess.run(['curl.exe','-q','-fsSL','--proto','=https','--max-time','120','--max-filesize','268435456',endpoint,'-o',str(archive)],check=True,capture_output=True,creationflags=0x08000000)
+        except (OSError,subprocess.CalledProcessError):
+            progress('ZIP 下载失败，正在改用 Git')
+            git('clone','--depth=1',*(['--branch',branch] if branch else []),remote,str(root))
+            revision=git('-C',str(root),'rev-parse','HEAD')
+        else:
+            progress('正在提取并检查技能目录')
+            with zipfile.ZipFile(archive) as z:
+                revision=z.comment.decode()
+                check(re.fullmatch('[0-9a-f]{40}',revision),'无法确认源码版本')
+                prefix=z.namelist()[0]
+                check(sum(i.file_size for i in z.infolist())<800000000,'解压体积过大')
+                for i in z.infolist():
+                    if i.is_dir():continue
+                    rel=i.filename.removeprefix(prefix)
+                    check(all(x not in ('','.','..','.git') and not Path(x).is_reserved() for x in rel.split('/')) and not re.search(r'[:\\\\]',rel) and (i.external_attr>>28)!=10,'压缩包路径不安全')
+                    target=root/rel
+                    target.parent.mkdir(parents=True,exist_ok=True)
+                    with z.open(i) as src,target.open('xb') as out:shutil.copyfileobj(src,out)
+        if not sub and not (root/'SKILL.md').exists():
+            choices=list(root.glob('skills/*/SKILL.md'))
+            check(len(choices)==1,'请指定含 SKILL.md 的技能子目录')
+            sub=choices[0].parent.relative_to(root).as_posix()
         p=root/sub
         check(p.resolve().is_relative_to(root.resolve()) and not linked(p) and not any(linked(x) for x in p.rglob('*')),'不支持链接')
+        progress('正在校验 SKILL.md')
+        check((p/'SKILL.md').is_file(),'此目录没有 SKILL.md，请粘贴包含它的 GitHub 子目录链接')
         n,_=meta(p)
+        progress('正在写入个人技能目录')
         check(re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}',n) and not os.path.isreserved(n) if hasattr(os.path,'isreserved') else re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}',n),'名称无效')
         check(not re.fullmatch(r'(?i:con|prn|aux|nul|com[0-9]|lpt[0-9])',n),'Windows 保留名称')
-        dest=home/'.codex/skills'/n
-        dest.parent.mkdir(parents=True,exist_ok=True)
-        check(not linked(dest.parent),'不支持链接目录')
+        if not item:parent=install_root(location)
+        if parent==home/'.codex/skills':parent.mkdir(parents=True,exist_ok=True)
+        check(available(parent),'目录已断开或位于链接下，请重新选择')
+        dest=parent/n
         if item:
             dest=Path(item['path'])
             check(n==item['name'],'技能名称不匹配')
-        else:check(not os.path.lexists(dest),'同名目录已存在')
+        else:
+            check(not os.path.lexists(dest),'同名目录已存在')
+            if parent!=home/'.codex/skills' and not external_target(dest):
+                change_folder(dict(a='folder',id=str(parent)))
         with tempfile.TemporaryDirectory(dir=dest.parent) as stage:
             new=Path(stage)/'new'
             shutil.copytree(p,new,ignore=shutil.ignore_patterns('.git'))
@@ -98,8 +353,9 @@ def fetch(url,action,item):
                 if old.exists():old.rename(dest)
                 raise
         ident=hashlib.sha256(str(dest).encode()).hexdigest()[:20]
-        save(data/(ident+'.json'),json.dumps(dict(url=url,sha=git('-C',str(root),'rev-parse','HEAD'))))
-    return '已完成，未执行第三方脚本或安装附加依赖'
+        save(data/(ident+'.json'),json.dumps(dict(url=url,sha=revision)))
+    check(meta(dest)[0]==n,'安装后校验失败')
+    return f'{n} 已安装并校验，位置为 {dest}。附加依赖需另行安装。'
 @app.before_request
 def secure():
     if request.host!=host or (request.method=='POST' and (request.headers.get('X-Key')!=key or request.headers.get('Origin')!='http://'+host)):abort(403)
@@ -107,20 +363,82 @@ def secure():
 def page():return read(base/'index.html').replace('TOKEN_VALUE',key),{'Cache-Control':'no-store','X-Frame-Options':'DENY'}
 @app.post('/api')
 def api():
-    with lock:
-        try:return run(request.get_json())
-        except Exception as e:return jsonify(error=str(e)),400
+    try:
+        q=request.get_json()
+        a=q['a']
+        if a=='status':
+            with job_lock:return dict(job)
+        with lock:
+            if a not in ('list','open'):
+                with job_lock:
+                    check(job.get('state')!='running','下载进行中，请稍后再操作')
+                    if a in ('install','update','check'):
+                        job.clear()
+                        job.update(state='running',message='正在准备',started=datetime.datetime.now().timestamp(),url=q.get('url') or '')
+                        threading.Thread(target=download,args=(q,),daemon=True).start()
+                        return dict(job)
+            return run(q)
+    except Exception as e:return jsonify(error=str(e)),400
 def run(q):
     a=q['a']
+    if a.startswith('ai-'):return platform_api(q)
+    if a=='platform':
+        url=q.get('url','').strip()
+        check(not url or re.fullmatch(r'https://www\.doubao\.com/thread/[\w-]+',url),'请填写豆包对话的完整网址')
+        save(data/'doubao.txt',url)
+        return dict(msg='已保存到本机')
+    if a=='platforms':
+        return dict(url=read(data/'doubao.txt') or 'https://www.doubao.com/',tools={n:bool(shutil.which(n)) for n in ('codex','claude','cursor','node','npm','python','git')})
+    if a=='export':
+        import zipfile
+        from flask import send_file
+        item=scan()[q['id']]
+        check(item['editable'],'只允许导出个人或外部技能')
+        root=Path(item['path'])
+        meta(root)
+        stream=tempfile.SpooledTemporaryFile(max_size=8000000)
+        size=0
+        with zipfile.ZipFile(stream,'w',zipfile.ZIP_DEFLATED) as z:
+            for parent,dirs,files in os.walk(root):
+                folder=Path(parent)
+                dirs[:]=[d for d in dirs if d.lower() not in ('.git','.venv','node_modules','__pycache__','output','.ssh','.aws') and not linked(folder/d)]
+                for name in files:
+                    f=folder/name
+                    if linked(f) or name.lower().startswith(('.env','.npmrc','credentials','id_rsa','secrets')) or f.suffix.lower() in ('.pem','.key','.pfx','.log'):continue
+                    size+=f.stat().st_size
+                    check(size<500000000,'技能文件超过 500 MB')
+                    z.write(f,f.relative_to(root).as_posix())
+        stream.seek(0)
+        return send_file(stream,mimetype='application/zip',as_attachment=True,download_name=root.name+'.zip')
+    if a=='forget':
+        folder=Path(q['id'])
+        for x in scan().values():
+            path=Path(x['path'])
+            if x['kind']=='外部' and folder in (path,path.parent):
+                check(not linked_any(path),'请先取消平台关联，再移除目录')
+    if a in ('folder','forget'):return change_folder(q)
+    if a=='browse':
+        script="""Add-Type -AssemblyName System.Windows.Forms
+$d=New-Object System.Windows.Forms.FolderBrowserDialog
+if($d.ShowDialog() -eq 'OK'){[Console]::Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($d.SelectedPath)))}"""
+        import base64
+        result=subprocess.check_output(['powershell.exe','-NoProfile','-STA','-Command',script],creationflags=0x08000000)
+        return dict(path=base64.b64decode(result).decode())
     if a=='quit':
         threading.Thread(target=server.shutdown,daemon=True).start()
         return dict(msg='服务已退出，可关闭此页面')
     items=scan()
-    if a=='list':return dict(items=list(items.values()),backups=backups())
-    if a=='install':return dict(msg=fetch(q['url'],a,None))
+    if a=='list':
+        records=backups()
+        return dict(items=list(items.values()),folders=[dict(e,online=available(Path(e['path']))) for e in folders()],backups=records,trash=[k for k in records if (data/'backups'/k/'removed').exists()])
+    if a=='purge':
+        check(q.get('confirm')==q['id'] and q['id'] in backups(),'请确认要删除的版本')
+        discard(data/'backups'/q['id'])
+        return dict(msg='已永久删除选中的版本')
+    if a=='install':return dict(msg=fetch(q['url'],a,None,q.get('id') or ''))
     if a=='restore':
         p=Path(backups()[q['id']])
-        check(p.parent in [home/'.codex/skills',home/'.agents/skills'] and not linked(p.parent),'目标无效')
+        check((p.parent in [home/'.codex/skills',home/'.agents/skills'] and not linked(p.parent)) or external_target(p),'请先重新添加原技能目录或连接磁盘')
         src=data/'backups'/q['id']/p.name
         meta(src)
         if os.path.lexists(p):
@@ -135,6 +453,7 @@ def run(q):
             except Exception:
                 if old.exists():old.rename(p)
                 raise
+        if (src.parent/'removed').exists():discard(src.parent)
         return dict(msg='已恢复技能文件')
     i=items[q['id']]
     p=Path(i['path'])
@@ -142,6 +461,11 @@ def run(q):
         os.startfile(str(p))
         return dict(msg='已打开目录')
     check(i['editable'],'只读技能')
+    if a in ('info','connect','disconnect'):return doubao(p,a)
+    if a=='remove':check(not linked_any(p),'请先在 AI 平台取消关联，再移入回收站')
+    if i['kind']=='外部':
+        check(external_target(p) and (a in ('remove','backup') or (a in ('check','update') and i['source'])),'该外部技能不支持此操作')
+        check(not (p/'.git').exists(),'此目录含 Git 仓库，请使用移除目录取消管理')
     if a=='toggle':
         f=home/'.codex/config.toml'
         raw=read(f)
@@ -160,13 +484,15 @@ def run(q):
         return dict(msg='配置已保存，重启 Codex 生效')
     if a in ('check','update'):return dict(msg=fetch(i['source']['url'],a,i))
     check(a in ('backup','remove'),'未知操作')
-    backup(p)
-    if a=='remove':shutil.rmtree(p)
-    return dict(msg='已备份并卸载' if a=='remove' else '备份已保存')
+    b=backup(p)
+    if a=='remove':
+        shutil.rmtree(p)
+        save(b/'removed','1')
+    return dict(msg='已移入备份中心的回收站' if a=='remove' else '备份已保存')
 host='127.0.0.1:18764'
 if __name__=='__main__':
     import socket
     with socket.socket() as s:busy=s.connect_ex(('127.0.0.1',18764))==0
-    if not busy:server=make_server('127.0.0.1',18764,app)
+    if not busy:server=make_server('127.0.0.1',18764,app,threaded=True)
     if not os.getenv('SKILLS_MANAGER_TEST'):webbrowser.open('http://'+host)
     if not busy:server.serve_forever()

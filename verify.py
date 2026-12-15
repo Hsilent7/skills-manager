@@ -1,6 +1,5 @@
 import manager as m,tempfile
 from pathlib import Path
-print(len(m.scan()),[x['name'] for x in m.scan().values() if x['kind']=='链接'])
 with tempfile.TemporaryDirectory() as t:
     m.home=Path(t)
     m.data=m.home/'data'

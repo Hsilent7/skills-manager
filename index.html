@@ -2,30 +2,275 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6f7fb;color:#20253a;font:14px "Microsoft YaHei UI",sans-serif}button,input{font:inherit;color:inherit;border:1px solid #e1e4ee;background:white;border-radius:9px;padding:10px 15px}button{cursor:pointer}button:hover{background:#edf0ff;color:#5144cf}aside{position:fixed;width:225px;background:white;height:100vh;padding:30px 18px;border-right:1px solid #e6e8ef}strong{display:block;font:700 18px Arial;margin-bottom:46px}i{display:inline-grid;place-items:center;width:37px;height:37px;border-radius:11px;background:#6356e9;color:white;font:700 18px Arial;margin-right:9px}small,p{color:#71788e;line-height:1.7}aside button{display:flex;gap:14px;align-items:center;width:100%;border:none;padding:13px;margin:5px 0;text-align:left}aside button b{margin-left:auto;font-size:12px}aside small{padding-left:12px}.on{color:#5645d6;background:#eeecff;font-weight:bold}main{margin-left:225px;padding:38px 4vw;max-width:1550px}header,section,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}h1{margin:0;font-size:27px}header div,section input,footer span{flex:1}.primary,.primary:hover{background:#6356e9;color:white}section{margin:26px 0 20px}section input{min-width:160px;padding:13px 18px}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr));gap:16px}article{background:white;border:1px solid #e5e7f0;border-radius:15px;padding:21px;min-width:0;display:flex;flex-direction:column}article:hover{box-shadow:0 6px 22px #2525580c}article p{height:48px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}h3{font-size:16px;margin:0;overflow-wrap:anywhere}article header div{min-width:0}article i{width:44px;height:44px;font-size:20px;background:#efeaff;color:#6951dc}article:nth-child(3n+2) i{background:#dff6ef;color:#168a72}article:nth-child(3n) i{background:#ffeedd;color:#bb691d}footer{border-top:1px solid #edf0f5;padding-top:12px;margin-top:auto;font-size:13px}footer button,.star{border:none;padding:5px;color:#6254cf}.star{font-size:22px;color:#aaafc0}.fav{color:#e89a17}dialog{border:0;border-radius:18px;width:min(560px,94vw);padding:28px;color:inherit;overflow-wrap:anywhere}dialog::backdrop{background:#16193566}dialog input{width:100%}#toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#20253a;color:white;padding:14px 22px;border-radius:10px;z-index:5}#toast:empty{display:none}.red{color:#c73948}.green{color:#16836a}#status{position:absolute;bottom:30px;left:26px}
 @media(max-width:760px){aside{position:static;width:100%;height:auto;padding:12px}aside button{display:inline-flex;width:auto;gap:6px;padding:8px}aside small,#status{display:none}strong{margin:0 0 10px}main{margin:0;padding:18px}}
-</style><aside><strong><i>✦</i>Skills Manager</strong><small>技能库</small><nav id="nav"></nav><button onclick="quitApp()">退出服务</button><small id="status" class=green>●　仅限本机访问</small></aside>
-<main><header><div><h1 id="title">全部技能</h1><small id="sub"></small></div><button onclick="load()">↻　刷新</button><button class=primary onclick="install()">＋ 导入技能</button></header><section><input id="search" placeholder="搜索技能名称、用途或目录…" oninput="draw()"><button onclick="filterOnly()" id="only">仅可管理</button></section><div id="grid"></div></main><dialog id="modal"></dialog><div id="toast"></div>
+</style><aside><strong><i>✦</i>Skills Manager</strong><small>技能库</small><nav id="nav"></nav><button onclick="settingsAI()">◎　AI 平台</button><button onclick="folderView()">▤　技能文件夹</button><button onclick="quitApp()">退出服务</button><small id="status" class=green>●　仅限本机访问</small></aside>
+<main><header><div><h1 id="title">全部技能</h1><small id="sub"></small></div><button onclick="load()">↻　刷新</button><button class=primary onclick="install()">＋ 导入技能</button></header><section><input id="search" placeholder="搜索技能名称、用途或目录…" oninput="draw()"><button onclick="filterOnly()" id="only">仅可管理</button></section><article id="task" style="display:none;margin-bottom:18px;overflow-wrap:anywhere" role="status"></article><div id="grid"></div></main><dialog id="modal"></dialog><div id="toast"></div>
 <script>
 const $=s=>document.getElementById(s),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
-let list=[],backs={},tab=0,only=false,favs=JSON.parse(localStorage.favs||'[]'),timer
+let folders=[],trash=[],list=[],backs={},tab=0,only=true,favs=JSON.parse(localStorage.favs||'[]'),timer
 const cn={'ppt-master':'将文档或主题制作成可编辑的 PowerPoint，支持模板、图表和演讲备注。','netease-uu-booster':'网易 UU 加速器提供的本地技能。','imagegen':'生成和编辑图片，制作插画、透明素材及视觉草图。','skill-creator':'创建或修改自定义技能。','skill-installer':'从 GitHub 下载并安装技能。','openai-docs':'查询 OpenAI 和 Codex 官方使用文档。',presentations:'制作、编辑和检查演示文稿。',documents:'创建和编辑 Word 文档。',spreadsheets:'处理表格、公式与数据图表。',pdf:'读取、生成和检查 PDF 文档。',visualize:'创建交互式图表与可视化演示。'}
-async function api(a,id,url){let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Key':'TOKEN_VALUE'},body:JSON.stringify({a,id,url})});let d=await r.json();if(d.error)throw Error(d.error);return d}
+async function api(a,id,url){let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Key':'TOKEN_VALUE'},body:JSON.stringify({a,id,url,confirm:a==='purge'?id:undefined})});let d=await r.json();if(d.error)throw Error(d.error);return d}
 function toast(s){clearTimeout(timer);$('toast').textContent=s;timer=setTimeout(()=>$('toast').textContent='',5500)}
-async function load(){try{let d=await api('list');list=d.items;backs=d.backups;draw()}catch(e){toast(e.message)}}
+async function load(){try{let d=await api('list');list=d.items;folders=d.folders||[];trash=d.trash||[];backs=d.backups;draw()}catch(e){toast(e.message)}}
 function filterOnly(){only=!only;draw()}
 function star(id){favs=favs.includes(id)?favs.filter(x=>x!=id):[...favs,id];localStorage.favs=JSON.stringify(favs);draw()}
 function draw(){
-let groups=[list,list.filter(x=>['个人','项目','链接'].includes(x.kind)),list.filter(x=>favs.includes(x.id)),list.filter(x=>x.kind=='插件'),list.filter(x=>x.kind=='系统'),Object.keys(backs).sort().reverse()],names=['全部技能','我的安装','收藏夹','插件技能','系统技能','备份与恢复']
+let groups=[list,list.filter(x=>['个人','项目','链接','外部'].includes(x.kind)),list.filter(x=>favs.includes(x.id)),list.filter(x=>x.kind=='插件'),list.filter(x=>x.kind=='系统'),Object.keys(backs).sort().reverse()],names=['全部技能','我的安装','收藏夹','插件技能','系统技能','备份中心']
 $('nav').innerHTML=names.map((n,j)=>'<button class="'+(j==tab?'on':'')+'" onclick="tab='+j+';only=false;search.value=\'\';draw()">'+['▦','◇','☆','⊞','⚙','↺'][j]+'　'+n+'<b>'+groups[j].length+'</b></button>').join('')
-$('title').textContent=names[tab];$('only').className=only?'on':'';$('only').hidden=tab==5
+$('title').textContent=tab===0&&only?'可管理的技能':names[tab];$('only').className=only?'on':'';$('only').hidden=tab==5
+$('only').textContent=only?'取消筛选':'仅可管理'
 let q=$('search').value.toLowerCase(),arr=groups[tab].filter(x=>tab==5?(backs[x]+x).toLowerCase().includes(q):(!only||x.editable)&&[x.name,x.desc,x.path,cn[x.name],x.plugin].join(' ').toLowerCase().includes(q))
-$('sub').textContent=arr.length+' 项 · '+(tab==5?'恢复前自动备份已有技能文件':'按本机文件扫描，插件缓存不代表已启用')
-$('grid').innerHTML=arr.map(x=>tab==5?'<article><h3>'+esc(backs[x].split('\\').pop())+'</h3><p>'+esc(x.slice(0,15))+'</p><button onclick="act(\'restore\',\''+esc(x)+'\')">恢复此版本</button></article>':
-`<article><header><i>${esc(x.name[0]?.toUpperCase())}</i><div><h3>${esc(x.name)}</h3><small>${esc(x.kind+' '+x.plugin)}</small></div><button aria-label="收藏" class="star ${favs.includes(x.id)?'fav':''}" onclick="star('${x.id}')">${favs.includes(x.id)?'★':'☆'}</button></header><p>${esc(cn[x.name]||x.desc)}</p><footer><span class="${x.editable&&x.enabled?'green':''}">${x.editable?(x.enabled?'● 已启用':'○ 已禁用'):'只读'}${list.filter(y=>x.name==y.name).length>1?' · 同名':''}</span>${x.editable?`<button onclick="act('toggle','${x.id}')">${x.enabled?'禁用':'启用'}</button>`:''}<button onclick="detail('${x.id}')">详情 ›</button></footer></article>`).join('')||'<p>暂无匹配项目</p>'}
+$('sub').textContent=arr.length+' 项 · '+(tab==5?'回收站与历史备份 · 永久删除仅影响所选版本':'按本机文件扫描，插件缓存不代表已启用')
+$('grid').innerHTML=arr.map(x=>tab==5?backupCard(x):
+`<article><header><i>${esc(x.name[0]?.toUpperCase())}</i><div><h3>${esc(x.name)}</h3><small>${esc(x.kind+' '+x.plugin)}</small></div><button aria-label="收藏" class="star ${favs.includes(x.id)?'fav':''}" onclick="star('${x.id}')">${favs.includes(x.id)?'★':'☆'}</button></header><p>${esc(cn[x.name]||x.desc)}</p><footer><span class="${x.editable&&x.enabled?'green':''}">${x.kind==='外部'?'外部目录':x.editable?(x.enabled?'● 已启用':'○ 已禁用'):'只读'}${list.filter(y=>x.name==y.name).length>1?' · 同名':''}</span>${x.editable&&x.kind!=='外部'?`<button onclick="act('toggle','${x.id}')">${x.enabled?'禁用':'启用'}</button>`:''}${x.editable&&x.enabled?`<button style="background:#efeaff;padding:6px 9px" onclick="launchSkill('${x.id}')">选择 AI</button>`:''}<button onclick="detail('${x.id}')">详情 ›</button></footer></article>`).join('')||'<p>暂无匹配项目</p>'}
 function show(html){$('modal').innerHTML=html+'<br><button onclick="modal.close()">关闭</button>';$('modal').showModal()}
-function detail(id){let x=list.find(y=>y.id==id);show('<h2>'+esc(x.name)+'</h2><p>'+esc(x.desc)+'</p><p>'+esc(x.path)+'</p><p>'+esc(x.source?.url||'未记录 GitHub 来源')+(x.req?' · 含 Python 依赖清单':'')+'</p><header>'+[['open','打开目录'],...(x.editable?[['backup','备份'],...(x.source?[['check','检查更新'],['update','更新']]:[]),['remove','卸载']]:[])].map(([a,n])=>`<button class="${a=='remove'?'red':''}" onclick="act('${a}','${id}')">${n}</button>`).join('')+'</header>')}
-function install(){show(`<h2>从 GitHub 导入</h2><p>粘贴含 SKILL.md 的公开仓库或技能目录网址。仅安装可信来源，附加依赖需要单独配置。</p><input id="url" placeholder="https://github.com/owner/repo/tree/main/skills/name"><p><button class=primary onclick="act('install','',document.getElementById('url').value.trim())">安装到个人目录</button></p>`)}
-async function act(a,id,url){if(['restore','remove','update'].includes(a)&&!confirm('将'+({restore:'恢复备份并替换现有文件',remove:'备份后卸载此技能',update:'备份并用远程版本替换本地文件'})[a]+'，确定继续？'))return;$('modal').close();toast('正在处理…');try{toast((await api(a,id,url)).msg);await load()}catch(e){toast(e.message)}}
+
+
+
+function skillPrompt(x){
+ const path=x.path+'\\SKILL.md'
+ return x.kind==='外部'||list.some(y=>y.id!==x.id&&y.name===x.name)||!/^[a-zA-Z0-9_-]+$/.test(x.name)
+ ?'请读取并使用「'+path+'」中的技能。 ':'$'+x.name+' '
+}
+
+
+
+let profiles=[],platforms=[],currentAI
+function preferred(){return platforms.indexOf(localStorage.getItem('preferredAI'))}
+async function readAI(){
+ const d=await api('ai-list')
+ profiles=d.rows
+ platforms=[...profiles.slice(0,4).map(x=>x.name),'其他',...profiles.slice(4).map(x=>x.name)]
+ return d.tools
+}
+async function discoverAI(btn){
+ btn.disabled=true;btn.textContent='检测中…'
+ try{
+  const {rows}=await api('ai-discover')
+  if(!btn.isConnected||!$('modal').open)return
+  show(`<h2>检测新平台</h2><p>${rows.length?'发现 '+rows.length+' 个新入口。请选择要导入的平台。':'未发现新的已知平台。可以手动添加，或安装后重启管理中心再检测。'}</p>
+  <div id="matches">${rows.map(x=>`<label style="display:block;padding:14px 0;border-top:1px solid #eee"><input style="width:auto" type="checkbox" value="${x.key}" onchange="selectFound()"> <b>${esc(x.name)}</b><br><small>${esc(x.exe)}</small></label>`).join('')}</div>
+  <p>检测范围为本机命令、桌面和开始菜单。导入只保存启动入口，不启动软件或共享技能。技能目录可在平台设置中另行填写。</p>
+  <header>${rows.length?'<button id="importFound" class="primary" disabled onclick="importFoundAI(this)">导入所选</button>':''}<button onclick="editAI(-1)">手动添加</button><button onclick="settingsAI()">返回</button></header><p id="warn" class="red"></p>`)
+ }catch(e){warnAI(e)}finally{btn.disabled=false;btn.textContent='检测新平台'}
+}
+function selectFound(){
+ const count=document.querySelectorAll('#matches input:checked').length
+ $('importFound').disabled=!count
+ $('importFound').textContent='导入所选（'+count+'）'
+}
+async function importFoundAI(btn){
+ const selected=Array.from(document.querySelectorAll('#matches input:checked'))
+ if(!selected.length||!confirm('确认添加以下平台？\n'+selected.map(el=>el.parentElement.querySelector('b').textContent).join('\n')))return
+ btn.disabled=true
+ try{const d=await api('ai-import',null,{ids:selected.map(el=>el.value)});await settingsAI();$('warn').textContent=d.msg}
+ catch(e){btn.disabled=false;warnAI(e)}
+}
+async function settingsAI(){
+ const tools=await readAI()
+ show(`<header><h2 style="flex:1">AI 平台</h2><button onclick="discoverAI(this)">检测新平台</button><button class="primary" onclick="editAI(-1)">＋ 添加平台</button></header>
+ 使用技能时　<select style="padding:9px;border-radius:8px" onchange="localStorage.setItem('preferredAI',this.value)"><option value="">每次询问</option>${platforms.map((n,i)=>`<option ${preferred()===i?'selected':''}>${esc(n)}</option>`).join('')}</select>
+ <p>仅统计管理中心内可管理的技能。目录关联不代表客户端已加载。</p>
+ ${profiles.map((v,i)=>`<article style="margin:10px 0;padding:14px"><header><div><h3>${esc(v.name)}</h3><small>${v.found?'检测到本机入口':v.url?'网页入口':'未检测到启动程序'} · <span id="count${i}">${v.root?'统计中':'未设置目录'}</span></small></div><button onclick="manageAI(${i})">管理</button><button onclick="editAI(${i})">设置</button>${v.found||v.url||!i?`<button onclick="startAI(${i})">启动</button>`:''}</header></article>`).join('')}
+ <details><summary>运行环境</summary><p>${Object.entries(tools).map(([k,v])=>k+(v?' ✓':' 未检测到')).join('　')}</p></details><p id="warn"></p>`)
+ for(const [i,v] of profiles.entries()){
+  if(!v.root)continue
+  const el=$('count'+i);if(!el)return
+  try{const d=await api('ai-view',v.key);el.textContent=d.rows.filter(x=>['shared','linked'].includes(x.state)).length+' 项可见'}catch{el.textContent='检测失败'}
+ }
+}
+function warnAI(e){if($('warn'))$('warn').textContent=e.message;else toast(e.message)}
+async function startAI(i){
+ const v=profiles[i]
+ try{if(!i&&!v.exe)location.href='codex://threads/new'
+ else if(v.found)await api('ai-start',v.key)
+ else if(v.url)window.open(v.url,'_blank','noopener,noreferrer')
+ }catch(e){warnAI(e)}
+}
+function editAI(i){
+ const v=profiles[i]||{}
+ show(`<h2>${i<0?'添加平台':'平台设置'}</h2>${[['name','平台名称'],['exe','启动路径（可选，EXE 或快捷方式）'],['url','网页地址（可选，HTTPS）'],['root','技能目录（可选）']].map(([k,n])=>`<label>${n}<input style="margin:5px 0 12px" id="v${k}" value="${esc(v[k]||'')}" ${k==='name'&&i>=0&&i<4?'readonly':''}></label>`).join('')}
+ <button onclick="api('browse').then(d=>{if(d.path)$('vroot').value=d.path}).catch(warnAI)">浏览技能目录</button>
+ <p>选择该软件实际扫描的文件夹。移除平台仅删除本机设置，保留软件与原文件。</p>
+ <header><button class="primary" onclick="saveProfile(${i},false)">保存</button><button onclick="settingsAI()">返回</button>${i>=4?`<button class="red" onclick="saveProfile(${i},true)">移除平台</button>`:''}</header><p class="red" id="warn"></p>`)
+}
+async function saveProfile(i,del){
+ if(del&&!confirm('移除此平台配置？'))return
+ try{await api(del?'ai-delete':'ai-save',profiles[i]?.key,Object.fromEntries(['name','root','url','exe'].map(k=>[k,$('v'+k).value])));await settingsAI()}catch(e){warnAI(e)}
+}
+async function manageAI(i,a='ai-view'){
+ const v=profiles[i]
+ if(!v.root)return editAI(i)
+ const ids=Array.from(document.querySelectorAll('#modal input:checked')).filter(e=>e.dataset.mode===a).map(e=>e.value)
+ if(a!=='ai-view'&&(!ids.length||!confirm((a==='ai-add'?'共享所选技能目录中的全部文件，修改会同步到原目录。':'仅移除本程序创建的联接，原文件保留。')+'\n'+v.name+' · '+ids.length+' 项\n'+v.root)))return
+ try{
+ const d=await api(a,v.key,{ids})
+ show(`<h2>${esc(v.name)} · 技能管理</h2><small>${esc(v.root)}</small><p>检查技能说明文件与目录状态。脚本依赖仍需在目标环境验证。</p>
+ ${d.rows.map(x=>`<label style="display:block;border-top:1px solid #eee;padding:12px 0">${['free','linked'].includes(x.state)?`<input style="width:auto" type="checkbox" data-mode="${x.state==='free'?'ai-add':'ai-drop'}" value="${x.id}">`:''} <b>${esc(x.name)}</b> · ${esc(x.error||({free:'可关联',linked:'已关联',occupied:'同名占用',shared:'原目录已有'})[x.state])}${x.req?' · 含 Python 依赖清单':''}<br><small>${esc(x.path)}</small></label>`).join('')||'暂无可管理技能'}
+ <header><button class="primary" onclick="manageAI(${i},'ai-add')">关联所选</button><button onclick="manageAI(${i},'ai-drop')">取消所选关联</button><button onclick="settingsAI()">返回</button></header><p class="red" id="warn"></p>`)
+ await load()
+ }catch(e){warnAI(e)}
+}
+let aiSkill,aiURL
+async function launchSkill(id){
+ const x=list.find(y=>y.id===id)
+ if(!x?.enabled||!x.editable)return
+ aiSkill=x
+ await readAI();aiURL=profiles[1].url
+ show(`<small>选择 AI 平台</small><h2>${esc(x.name)}</h2>
+ <header>${platforms.map((v,i)=>`<button id="ai${i}" onclick="pickAI(${i})">${esc(v)}</button>`).join('')}</header>
+ <div id="linkBox" style="margin-top:16px"></div><p id="help"></p><textarea id="draft" rows="4" style="width:100%;padding:12px;font:inherit;border:1px solid #ccc;border-radius:8px"></textarea>
+ <header><button id="go" class="primary"></button><button onclick="exportAI()">导出技能 ZIP</button></header>
+ <p id="hint"></p><small>ZIP 包含技能目录文件，已过滤常见密钥及依赖目录。分享前请检查内容。</small>`)
+ $('draft').hidden=true
+ $('go').hidden=true
+ $('help').textContent='请选择这次使用的平台，或直接导出技能包。'
+ if(preferred()>=0)pickAI(preferred())
+}
+
+async function linkState(x,action='info'){
+ const box=$('linkBox')
+ box.textContent='正在检查本机目录…'
+ try{
+  const d=await api(action,x.id)
+  if(box!==$('linkBox')||box.hidden)return
+  const labels={free:'未关联 · 使用原路径',linked:'目录已关联 · 优先使用豆包路径',shared:'已在共享目录',occupied:'同名目录已存在 · 使用原路径'}
+  const draft=$('draft')
+  const paths=d.state==='linked'?[d.path,x.path]:[x.path]
+  const prefix='请使用本机技能 '+x.name+'。依次尝试读取 '+paths.map(p=>'「'+p+'\\SKILL.md」').join('、')+'，读取成功后核对 name 并按技能说明执行。若均无法读取或名称不符，请停止并说明原因，不要改用内置技能。\n我的任务是：'
+  const old=draft.dataset.prefix
+  if(old&&draft.value.startsWith(old)){
+   draft.value=prefix+draft.value.slice(old.length)
+   draft.dataset.prefix=prefix
+  }
+  box.innerHTML='<b>'+labels[d.state]+'</b><br><small>'+esc(d.path)+'</small>'
+  if(['free','linked'].includes(d.state)){
+   const btn=document.createElement('button')
+   btn.textContent=d.state==='free'?'关联到豆包':'取消关联'
+   btn.onclick=()=>{if(confirm(d.state==='free'?'允许豆包访问此技能目录中的所有文件？共享文件的修改会同步到原目录。\n'+x.path:'仅移除目录联接，保留原技能文件。'))linkState(x,d.state==='free'?'connect':'disconnect')}
+   box.append(document.createElement('br'),btn)
+  }
+  const test=document.createElement('button')
+  test.textContent='复制只读检测指令'
+  test.onclick=async()=>{
+   const paths=[x.path]
+   if(d.state==='linked')paths.unshift(d.path)
+   const message='请只读检查本机文件，依次尝试以下路径，读到后停止：'+paths.map(p=>'「'+p+'\\SKILL.md」').join('、')+'。请报告实际读取路径、文件头的 name、metadata.version（若有）和 description 首句。另说明当前技能列表是否有该名称。无法访问时请报告具体原因，不要用内置技能替代，不执行脚本。'
+   try{await navigator.clipboard.writeText(message);$('hint').textContent='检测指令已复制，请粘贴到豆包本地电脑任务。'}
+   catch{show('<h3>请手动复制检测指令</h3><textarea style="width:100%" rows="9">'+esc(message)+'</textarea>')}
+  }
+  box.append(test)
+  const copy=document.createElement('button')
+  copy.textContent='仅复制任务指令'
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText($('draft').value);$('hint').textContent='已复制，请粘贴到豆包桌面端的本地电脑任务。'}catch{$('draft').select();$('hint').textContent='请按 Ctrl+C 复制。'}}
+  box.append(copy)
+ }catch(e){box.textContent=e.message}
+}
+function pickAI(i){
+ $('draft').hidden=false
+ $('go').hidden=false
+ for(let j=0;j<platforms.length;j++)$('ai'+j).className=i===j?'on':''
+ const x=aiSkill
+ $("linkBox").hidden=i!==1
+ if(i===1)linkState(x)
+ $('draft').value=i===0?skillPrompt(x):i===1?'请使用本机技能 '+x.name+'。先读取「'+x.path+'\\SKILL.md」并核对 name，再按该文件说明完成任务。无法读取时请说明原因并停止，不要改用内置技能。\n我的任务是：': '请读取「'+x.path+'\\SKILL.md」，按该技能的说明完成任务。'
+ $('help').textContent=['打开新对话并预填指令，补充任务后发送。','关联后请在豆包本地电脑模式新建对话，粘贴指令并补充任务。若未识别请重启豆包。关联不会安装脚本依赖。','在 Claude Code 中粘贴，需允许读取技能目录。','在 Cursor Agent 中粘贴，需允许读取技能目录。','适用于能读取本地文件的 AI。云端应用可尝试导入 ZIP。'][i]
+ if(i>=5)$('help').textContent='将指令粘贴到 '+platforms[i]+'。需要目标软件支持读取本地文件。'
+ $('draft').dataset.prefix=i===1?$('draft').value:''
+ if(i===1)$('help').textContent='在下方补充任务，点击「仅复制任务指令」，粘贴到豆包桌面端的本地电脑任务。网页对话可能无法访问本机。'
+ $('go').textContent=['在 Codex 中打开','复制指令并打开豆包网页'][i]||'复制本地调用指令'
+ if(i===1&&!aiURL)$('go').textContent='复制任务指令'
+ $('hint').textContent=''
+ $('go').onclick=()=>{if(i===0){location.href='codex://threads/new?prompt='+encodeURIComponent($('draft').value);return}
+ const copy=navigator.clipboard?.writeText($('draft').value)
+ if(i===1&&aiURL)window.open(aiURL,'_blank','noopener,noreferrer')
+ Promise.resolve(copy||Promise.reject()).then(()=>$('hint').textContent='已复制，请粘贴到目标对话。').catch(()=>{$('draft').select();$('hint').textContent='请按 Ctrl+C 手动复制。'})}
+}
+async function exportAI(){
+ $('hint').textContent='正在打包…'
+ try{
+ const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Key':'TOKEN_VALUE'},body:JSON.stringify({a:'export',id:aiSkill.id})})
+ if(!r.ok)throw Error((await r.json()).error)
+ const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=aiSkill.name+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);$('hint').textContent='已请求浏览器下载，请查看下载列表。'
+ }catch(e){$('hint').textContent=e.message}
+}
+function folderView(){
+ show(`<h2>技能文件夹</h2><p>选择单个含 SKILL.md 的文件夹，或存放多个技能的上级目录。只扫描直接子目录。添加后可在「我的安装」管理，不会自动注册到 Codex。</p>
+ <input id="pathBox" placeholder="粘贴本地文件夹的完整路径">
+ <header style="margin-top:10px"><button onclick="folderAction('browse')">浏览…</button><button class="primary" onclick="folderAction('folder')">添加文件夹</button></header>
+ <p class="red" id="folderErr"></p>
+ ${folders.map((f,i)=>`<article style="margin-top:10px"><small>${f.single?'单个技能':'技能目录'} · ${f.online?'已连接':'目录不可用或已移入回收站'}</small><div style="margin:10px 0">${esc(f.path)}</div><button onclick="folderAction('forget',${i})">移除目录</button></article>`).join('')||'<p>尚未添加外部文件夹</p>'}
+ <small>移除目录仅停止扫描，磁盘文件和备份均保留。</small>`)
+}
+async function folderAction(a,i){
+ try{
+  if(a==='browse'){let d=await api(a);if(d.path)$('pathBox').value=d.path;return}
+  let path=a==='forget'?folders[i].path:$('pathBox').value
+  if(a==='forget'&&!confirm('停止管理 '+path+' ？原文件和备份都会保留。'))return
+  await api(a,path);tab=1;only=false;$('search').value='';await load();folderView()
+ }catch(e){$('folderErr').textContent=e.message}
+}
+function labelFor(k){return k.slice(0,4)+'-'+k.slice(4,6)+'-'+k.slice(6,8)+' '+k.slice(9,11)+':'+k.slice(11,13)+':'+k.slice(13,15)}
+function backupCard(k){
+ let name=backs[k].split('\\').pop()
+ return `<article><small>${trash.includes(k)?'回收站 · 已移除':'历史备份'}</small><h3>${esc(name)}</h3><p>${labelFor(k)}</p><footer><button onclick="act('restore','${k}')">恢复此版本</button><button class="red" onclick="purge('${k}')">永久删除</button></footer></article>`
+}
+function purge(k){
+ if(confirm('永久删除 '+backs[k].split('\\').pop()+' 在 '+labelFor(k)+' 保存的版本？\n无法撤销。其他版本和已安装的技能将保留。'))act('purge',k)
+}
+function detail(id){let x=list.find(y=>y.id==id);show('<h2>'+esc(x.name)+'</h2><p>'+esc(x.desc)+'</p><p>'+esc(x.path)+'</p><p>'+esc(x.source?.url||'未记录 GitHub 来源')+(x.req?' · 含 Python 依赖清单':'')+'</p><header>'+[['open','打开目录'],...(x.editable?[['backup','备份'],...(x.source?[['check','检查更新'],['update','更新']]:[]),['remove','移入回收站']]:[])].map(([a,n])=>`<button class="${a=='remove'?'red':''}" onclick="act('${a}','${id}')">${n}</button>`).join('')+'</header>')}
+
+let retryFolder=''
+function install(){
+ const saved=localStorage.getItem('installFolder')||''
+ const path=retryFolder||saved
+ show(`<h2>从 GitHub 导入</h2><label>公开仓库或技能网址<input id="url" value="${esc(lastUrl)}" placeholder="https://github.com/owner/repo"></label>
+ <p>安装位置</p><select id="places" style="width:100%;padding:10px" onchange="$('dest').value=this.value">
+ <option value="">Codex 个人技能目录（默认）</option>${folders.filter(f=>!f.single&&f.online).map(f=>`<option value="${esc(f.path)}">${esc(f.path)}</option>`).join('')}<option value="">自定义目录…</option></select>
+ <p><input id="dest" placeholder="留空使用 Codex 默认目录，或粘贴已有目录路径" value="${esc(path)}" oninput="$('places').selectedIndex=this.value?$('places').length-1:0"></p>
+ <header><button onclick="chooseDest()">浏览文件夹…</button><label><input type="checkbox" style="width:auto" id="remember" ${saved?'checked':''}> 记住安装位置</label></header>
+ <p>会在所选目录下新建技能子文件夹，并将该目录加入管理范围。外部技能按实际路径调用，可在 AI 平台中关联。</p>
+ <button class="primary" onclick="startImport()">开始安装</button><p id="destErr" class="red"></p>`)
+ $('places').value=path
+ if($('places').selectedIndex<0)$('places').selectedIndex=$('places').length-1
+}
+async function chooseDest(){
+ try{const d=await api('browse');if(d.path){$('dest').value=d.path;$('dest').oninput()}}catch(e){$('destErr').textContent=e.message}
+}
+async function startImport(){
+ const path=$('dest').value.trim().replace(/^"|"$/g,'')
+ const url=$('url').value.trim()
+ if(!url){$('url').focus();return}
+ retryFolder=path
+ try{
+  await api('install',path,url)
+  if($('remember').checked)localStorage.setItem('installFolder',path)
+  else localStorage.removeItem('installFolder')
+  $('modal').close();await monitor()
+ }catch(e){$('destErr').textContent=e.message}
+}
+let lastUrl='',pollTimer
+async function monitor(){
+ clearTimeout(pollTimer)
+ try{
+  let j=await api('status')
+  if(!j.state)return
+  lastUrl=j.url||'';if(j.state==='done')retryFolder=''
+  let running=j.state==='running',panel=$('task')
+  panel.style.display='block'
+  panel.innerHTML='<b>'+ (running?'处理中 · '+Math.floor(Date.now()/1000-j.started)+' 秒':j.state==='done'?'操作成功':'操作失败')+'</b><div style="margin:12px 0;white-space:pre-wrap">'+esc(j.message)+'</div>'+esc(lastUrl)+(running?'<br><progress style="width:100%"></progress>':'<br><button onclick="this.parentElement.style.display=\'none\'">收起</button>'+(j.state==='error'&&lastUrl?' <button onclick="install()">重新导入</button>':''))
+  if(running)pollTimer=setTimeout(monitor,1000)
+  else await load()
+ }catch(e){$('task').style.display='block';$('task').textContent='暂时无法获取任务状态，正在重新连接…';pollTimer=setTimeout(monitor,3000)}
+}
+async function act(a,id,url){
+if(['install','update','check'].includes(a)){
+ if(a==='install'&&!url){$('url').focus();$('url').placeholder='请先填写 GitHub 地址';return}
+ $('modal').close()
+ try{await api(a,id,url);await monitor()}catch(e){toast(e.message);await monitor()}
+ return
+}if(['restore','remove','update'].includes(a)&&!confirm('将'+({restore:'恢复备份并替换现有文件',remove:'此技能移入备份中心，可随时恢复',update:'备份并用远程版本替换本地文件'})[a]+'，确定继续？'))return;$('modal').close();toast('正在处理…');try{toast((await api(a,id,url)).msg);await load()}catch(e){toast(e.message)}}
 async function quitApp(){if(confirm('退出本机管理服务？')){await api('quit');document.body.textContent='服务已退出，可以关闭页面。'}}
-load()
+load();monitor()
 </script></html>
+
 
