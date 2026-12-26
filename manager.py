@@ -6,7 +6,7 @@ base=Path(__file__).parent
 home=Path.home()
 data=Path(os.getenv('LOCALAPPDATA',home))/'SkillsManager'
 app=Flask(__name__,static_folder=None)
-app.config['MAX_CONTENT_LENGTH']=16384
+app.config['MAX_CONTENT_LENGTH']=262144
 key=secrets.token_hex(24)
 lock=threading.Lock()
 job_lock=threading.Lock()
@@ -67,6 +67,117 @@ def doubao(p,action='info',platform='doubao'):
         dest.rmdir()
         record.unlink(missing_ok=True)
     return dict(state=state(),path=str(p if state()=='shared' else dest))
+APP_VERSION='1.5.0'
+RELEASE_REPO='Hsilent7/skills-manager'
+def app_update_api(q):
+    import sys, zipfile
+    d=github_json('repos/'+RELEASE_REPO+'/releases/latest')
+    tag=d.get('tag_name','')
+    check(re.fullmatch(r'v?\d+\.\d+\.\d+',tag),'无法识别发布版本')
+    version=tag.lstrip('v')
+    newer=tuple(map(int,version.split('.')))>tuple(map(int,APP_VERSION.split('.')))
+    asset=next((x for x in d.get('assets',[]) if x['name'].lower().endswith('win-x64.zip')),None)
+    if q['a']=='app-update-check':
+        return dict(current=APP_VERSION,latest=version,newer=newer,notes=(d.get('body') or '')[:12000],page=d.get('html_url',''),available=bool(asset and (asset.get('digest') or '').startswith('sha256:')))
+    check(getattr(sys,'frozen',False),'自动更新需要打包后的桌面版')
+    check(newer and q.get('id')==version,'版本已变化，请重新检查')
+    check(asset and re.fullmatch(r'sha256:[0-9a-f]{64}',asset.get('digest') or ''),'发布包缺少 SHA-256，请手动下载')
+    url=asset['browser_download_url']
+    check(url.startswith('https://github.com/'+RELEASE_REPO+'/releases/download/'),'下载地址无效')
+    exe=Path(sys.executable).resolve()
+    stage=Path(tempfile.mkdtemp(prefix='skills-update-'))
+    try:
+        archive=stage/'update.zip'
+        r=subprocess.run(['curl.exe','-q','-fsSL','--proto','=https','--max-time','180','--max-filesize','300000000',url,'-o',str(archive)],capture_output=True,timeout=190,creationflags=0x08000000)
+        check(r.returncode==0,'下载失败')
+        check(hashlib.sha256(archive.read_bytes()).hexdigest()==asset['digest'][7:],'下载校验失败')
+        with zipfile.ZipFile(archive) as z:
+            matches=[x for x in z.infolist() if x.filename in ('SkillsManager.exe','package-desktop-'+version+'/SkillsManager.exe')]
+            check(len(matches)==1 and 1000000<matches[0].file_size<300000000,'发布包格式不匹配')
+            (stage/'new.exe').write_bytes(z.read(matches[0]))
+        script="""$ErrorActionPreference='Stop'
+$target=$env:SM_TARGET
+$stage=$env:SM_STAGE
+$backup=$target+'.previous'
+try {
+ $ready=$false
+ for($i=0;$i -lt 90;$i++){
+  try { $f=[IO.File]::Open($target,'Open','ReadWrite','None'); $f.Dispose(); $ready=$true; break } catch { Start-Sleep -Seconds 1 }
+ }
+ if(!$ready){throw '程序仍在运行'}
+ Copy-Item -LiteralPath $target -Destination $backup -Force
+ try { Copy-Item -LiteralPath (Join-Path $stage 'new.exe') -Destination $target -Force }
+ catch { Copy-Item -LiteralPath $backup -Destination $target -Force; throw }
+ Start-Process -FilePath $target
+} catch {
+ Add-Content -LiteralPath (Join-Path $stage 'error.txt') -Value $_.Exception.Message
+ Add-Type -AssemblyName PresentationFramework
+ [System.Windows.MessageBox]::Show('更新失败，请查看更新临时目录的 error.txt。','Skills Manager')
+}
+"""
+        helper=stage/'update.ps1'
+        helper.write_text(script,encoding='utf-8-sig')
+        subprocess.Popen(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(helper)],env={**os.environ,'SM_TARGET':str(exe),'SM_STAGE':str(stage)},creationflags=0x08000000)
+        threading.Timer(1,lambda: desktop_window.destroy()).start()
+        return dict(msg='下载校验完成，即将重启')
+    except Exception:
+        shutil.rmtree(stage,ignore_errors=True)
+        raise
+def github_json(path,params=None):
+    import urllib.parse
+    url='https://api.github.com/'+path
+    if params:url+='?'+urllib.parse.urlencode(params)
+    try:
+        r=subprocess.run(['curl.exe','-q','-fsSL','--proto','=https','--max-time','25','--max-filesize','10000000','-H','Accept: application/vnd.github+json',url],capture_output=True,timeout=30,creationflags=0x08000000)
+    except (OSError,subprocess.TimeoutExpired):
+        raise ValueError('无法连接 GitHub，请检查网络后重试')
+    check(r.returncode==0,'GitHub 请求失败，可能达到匿名访问限额或网络不可用，请稍后重试')
+    return json.loads(r.stdout)
+def market_api(q):
+    a=q['a']
+    if a=='market-search':
+        v=q.get('url') or {}
+        term=str(v.get('query','')).strip()[:120]
+        page=max(1,min(10,int(v.get('page',1))))
+        term=re.sub(r'^https://github\.com/','',term,flags=re.I).strip('/').removesuffix('.git')
+        if re.fullmatch(r'[\w-]+/[\w.-]+',term):
+            x=github_json('repos/'+term)
+            items=[x] if not x['private'] and page==1 else []
+            more=False
+        else:
+            compact=re.sub(r'[\s_-]+','',term)
+            query=(compact if compact else 'topic:agent-skills')
+            d=github_json('search/repositories',dict(q=query,sort='stars',order='desc',per_page=20,page=page))
+            items=d['items']
+            more=page*20<d['total_count'] and page<10
+            if term and page==1:
+                spaced=re.sub(r'[\s_-]+','-',term)
+                if spaced==term:
+                    spaced=re.sub(r'(?i)(ppt|pdf|skill)(master|manager)$',r'\1-\2',term)
+                if spaced!=compact:
+                    extra=github_json('search/repositories',dict(q=spaced+' in:name',sort='stars',order='desc',per_page=10))
+                    items=sorted({x['full_name']:x for x in items+extra['items']}.values(),key=lambda x:x['stargazers_count'],reverse=True)
+        return dict(rows=[dict(repo=x['full_name'],desc=(x.get('description') or '')[:400],stars=x['stargazers_count'],branch=x['default_branch']) for x in items if not x['private']],more=more)
+    v=q.get('url') or {}
+    repo=str(v.get('repo',''))
+    check(re.fullmatch(r'[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+',repo) and '..' not in repo,'仓库地址无效')
+    info=github_json('repos/'+repo)
+    branch=info['default_branch']
+    check(re.fullmatch(r'[A-Za-z0-9_.-]+',branch),'暂不支持此分支名')
+    tree=github_json('repos/'+repo+'/git/trees/'+branch,dict(recursive='1'))
+    paths=[x['path'] for x in tree['tree'] if x['type']=='blob' and x['path'].split('/')[-1]=='SKILL.md' and not any(c in x['path'] for c in ('..','\\','?', '#'))]
+    return dict(rows=[dict(path=path,url='https://github.com/'+repo+('/tree/'+branch+'/'+path.rsplit('/',1)[0] if '/' in path else '')) for path in paths],truncated=tree.get('truncated',False))
+def platform_catalog():
+    # Directory suggestions require confirmation in the platform settings.
+    rows=[
+      ('Codex','.codex/skills','codex'),('Claude Code','.claude/skills','claude'),
+      ('Cursor','.cursor/skills','cursor'),('Gemini CLI','.gemini/skills','gemini'),
+      ('OpenCode','.config/opencode/skills','opencode'),('Qwen Code','.qwen/skills','qwen'),
+      ('Windsurf','.codeium/windsurf/skills','windsurf'),('Trae','.trae/skills','trae'),
+      ('GitHub Copilot','.copilot/skills','copilot'),('Goose','.config/goose/skills','goose'),
+      ('Cline','.cline/skills','cline'),('Kiro','.kiro/skills','kiro'),
+      ('DeepSeek Harness','','deepseek-harness'),('豆包','','doubao')]
+    return [dict(name=n,root=str(home/d) if d else '',command=c) for n,d,c in rows]
 def profiles():
     out={}
     for k,name,sub in [('codex','Codex','.codex'),('doubao','豆包','Doubao'),('claude','Claude Code','.claude'),('cursor','Cursor','.cursor')]:
@@ -96,6 +207,7 @@ def detect(k,v):
     return cmd or ''
 def discover(cfg):
     catalog={
+        'GitHub Copilot':('copilot',),'Goose':('goose',),'Cline':('cline',),
         'Visual Studio Code':('code','Visual Studio Code','Microsoft VS Code'),
         'Windsurf':('windsurf',),'Trae':('trae','trae cn','trae-cn'),
         'Kiro':('kiro',),'Antigravity':('antigravity','Google Antigravity'),
@@ -141,6 +253,8 @@ def platform_api(q):
     cfg=profiles()
     k=q.get('id') or secrets.token_hex(8)
     v=cfg.get(k,{})
+    if a=='ai-catalog':
+        return dict(rows=platform_catalog())
     if a in ('ai-discover','ai-import'):
         rows=discover(cfg)
         if a=='ai-discover':return dict(rows=rows)
@@ -386,6 +500,8 @@ def api():
     except Exception as e:return jsonify(error=str(e)),400
 def run(q):
     a=q['a']
+    if a.startswith('app-update-'):return app_update_api(q)
+    if a.startswith('market-'):return market_api(q)
     if a.startswith('ai-'):return platform_api(q)
     if a=='platform':
         url=q.get('url','').strip()
@@ -435,12 +551,38 @@ if($d.ShowDialog() -eq 'OK'){[Console]::Write([Convert]::ToBase64String([Text.En
         result=subprocess.check_output(['powershell.exe','-NoProfile','-STA','-Command',script],creationflags=0x08000000)
         return dict(path=base64.b64decode(result).decode())
     if a=='quit':
-        threading.Thread(target=server.shutdown,daemon=True).start()
+        if desktop_window is not None:
+            threading.Thread(target=desktop_window.destroy,daemon=True).start()
+        else:
+            threading.Thread(target=server.shutdown,daemon=True).start()
         return dict(msg='服务已退出，可关闭此页面')
     items=scan()
     if a=='list':
         records=backups()
         return dict(library=str(library()),codex=str(home/'.codex/skills') if available(home/'.codex/skills') else '',items=list(items.values()),folders=[dict(e,online=available(Path(e['path']))) for e in folders()],backups=records,trash=[k for k in records if (data/'backups'/k/'removed').exists()])
+    if a in ('sets-list','sets-save','sets-delete'):
+        f=data/'skill-sets.json'
+        sets=json.loads(read(f) or '{}')
+        if a=='sets-list':return dict(sets=sets)
+        name=(q.get('id') or '').strip()
+        check(0<len(name)<=80,'组合名称长度应为 1 至 80')
+        if a=='sets-delete':sets.pop(name,None)
+        else:
+            ids=(q.get('url') or {}).get('ids',[])
+            check(isinstance(ids,list) and ids and all(isinstance(i,str) and i in items and items[i]['editable'] and items[i]['enabled'] for i in ids),'请选择有效的可管理技能')
+            sets[name]=list(dict.fromkeys(ids))
+        save(f,json.dumps(sets,ensure_ascii=False))
+        return dict(msg='组合已更新')
+    if a=='backup-diff':
+        k=q['id']
+        check(k in backups(),'备份不存在')
+        target=Path(backups()[k])
+        old=data/'backups'/k/target.name/'SKILL.md'
+        check(old.is_file(),'备份说明不存在')
+        import difflib
+        previous=old.read_text(encoding='utf8-sig').splitlines()
+        current=read(target/'SKILL.md').splitlines() if target.is_dir() and not linked(target) else []
+        return dict(diff='\n'.join(difflib.unified_diff(previous,current,fromfile='备份',tofile='当前文件',lineterm=''))[:100000] or '内容一致')
     if a=='purge':
         check(q.get('confirm')==q['id'] and q['id'] in backups(),'请确认要删除的版本')
         discard(data/'backups'/q['id'])
@@ -474,8 +616,27 @@ if($d.ShowDialog() -eq 'OK'){[Console]::Write([Convert]::ToBase64String([Text.En
     if a in ('info','connect','disconnect'):return doubao(p,a)
     if a=='remove':check(not linked_any(p),'请先在 AI 平台取消关联，再移入回收站')
     if i['kind']=='外部':
-        check(external_target(p) and (a in ('remove','backup') or (a in ('check','update') and i['source'])),'该外部技能不支持此操作')
+        check(external_target(p) and (a in ('remove','backup','edit-read','edit-save') or (a in ('check','update') and i['source'])),'该外部技能不支持此操作')
         check(not (p/'.git').exists(),'此目录含 Git 仓库，请使用移除目录取消管理')
+    if a in ('edit-read','edit-save'):
+        check(i['kind'] in ('个人','独立库','外部') and not linked(p) and not linked(p/'SKILL.md'),'仅可编辑原始技能')
+        f=p/'SKILL.md'
+        raw=f.read_text('utf-8-sig')
+        digest=hashlib.sha256(raw.encode()).hexdigest()
+        if a=='edit-read':return dict(content=raw,etag=digest)
+        payload=q.get('url') or {}
+        content=payload.get('content')
+        check(isinstance(content,str) and len(content.encode())<=200000,'内容过大或格式错误')
+        check(payload.get('etag')==digest,'文件已变化，请重新打开编辑器')
+        m=re.match(r'^---\s*\n(.*?)\n---\s*(?:\n|$)',content,re.S)
+        check(m,'缺少 YAML 头部')
+        fields=yaml.safe_load(m[1])
+        check(isinstance(fields,dict) and isinstance(fields.get('name'),str) and fields['name'].strip() and isinstance(fields.get('description'),str) and fields['description'].strip(),'名称和说明不能为空')
+        if content!=raw:
+            backup(p)
+            check(f.read_text('utf-8-sig')==raw,'文件已变化，请重新打开编辑器')
+            save(f,content)
+        return dict(msg='已保存')
     if a=='toggle':
         check(i['kind']=='个人','仅 Codex 个人技能支持此开关')
         f=home/'.codex/config.toml'
@@ -500,10 +661,22 @@ if($d.ShowDialog() -eq 'OK'){[Console]::Write([Convert]::ToBase64String([Text.En
         shutil.rmtree(p)
         save(b/'removed','1')
     return dict(msg='已移入备份中心的回收站' if a=='remove' else '备份已保存')
-host='127.0.0.1:18764'
+host='127.0.0.1:18765'
+desktop_window=None
 if __name__=='__main__':
     import socket
-    with socket.socket() as s:busy=s.connect_ex(('127.0.0.1',18764))==0
-    if not busy:server=make_server('127.0.0.1',18764,app,threaded=True)
-    if not os.getenv('SKILLS_MANAGER_TEST'):webbrowser.open('http://'+host)
-    if not busy:server.serve_forever()
+    import webview
+    try:
+        server=make_server('127.0.0.1',18765,app,threaded=True)
+    except OSError:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None,'桌面版已运行或端口被占用，请检查已打开的 Skills Manager 窗口。','Skills Manager',0)
+        raise SystemExit(1)
+    thread=threading.Thread(target=server.serve_forever,daemon=True)
+    thread.start()
+    try:
+        desktop_window=webview.create_window('Skills Manager · 技能管理中心', 'http://'+host, width=1200,height=820,min_size=(800,560))
+        webview.start(gui='edgechromium',private_mode=False,storage_path=str(data/'desktop-webview'))
+    finally:
+        server.shutdown()
+        server.server_close()

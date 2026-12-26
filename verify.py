@@ -22,3 +22,9 @@ with tempfile.TemporaryDirectory() as t:
     call('restore',next(iter(m.backups())))
     assert m.meta(p)[0]=='demo'
     print('OK')
+
+    d=call('edit-read',i)
+    r=client.post('/api',base_url='http://'+m.host,headers={'Origin':'http://'+m.host,'X-Key':m.key},json=dict(a='edit-save',id=i,url=dict(etag=d['etag'],content=d['content']+'\nNew text\n')))
+    assert r.status_code==200,r.json
+    assert 'New text' in (p/'SKILL.md').read_text('utf8')
+
