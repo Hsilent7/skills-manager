@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+if [ -x .venv/Scripts/python.exe ]; then
+    exec .venv/Scripts/python.exe privacy_check.py --staged
+elif command -v python >/dev/null 2>&1; then
+    exec python privacy_check.py --staged
+else
+    exec python3 privacy_check.py --staged
+fi

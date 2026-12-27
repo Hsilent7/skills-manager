@@ -2,8 +2,15 @@
 
 当前版本为 [v1.6.0](https://github.com/Hsilent7/skills-manager/releases/tag/v1.6.0)，上一个发布版本为 [v1.5.0](https://github.com/Hsilent7/skills-manager/tree/v1.5.0)。开发入口见 [AGENTS.md](AGENTS.md)，面向用户的变更见 [发布说明](docs/release-1.6.0.md)。
 
+## 开发分支变更
+
+- 技能卡片和搜索使用技能自身的说明，移除按特定技能名覆盖说明的内置表。
+- 提交前可检查 Git 身份与暂存内容，打包前自动检查发布输入。检查只报告文件位置与类别，不输出匹配到的私人数据。既有发布附件保持原样。
+
 ## 发布流程
 
+- 从 v1.6.0 起开发和正式发布共用一个版本序列。历史试验包 1.10.0、1.10.1 不作为升级基线。若仍在运行这些试验包，请先退出并备份 EXE，再手动换用官方 v1.6.0。后续仍按正常版本号检查更新。
+- 本地 `verify.py` 和 `build_release.py` 均在打包前核对快速指南、README 下载链接及发布说明中的版本，避免同一包出现多个版本号。
 - 版本号来自 `manager.py` 的 `APP_VERSION`。运行 `python build_release.py` 时，脚本将相同版本写入 Windows 文件属性和 ZIP 文件名。
 - [v1.6.0 工作流](.github/workflows/release-1.6.0.yml) 在 Windows x64 上运行 Python 与 Node 测试，打包后创建草稿。两个附件的 SHA-256 都通过校验后才会公开发布。
 - 正式附件为 `SkillsManager-Desktop-1.6.0-win-x64.zip` 和 `SHA256SUMS.txt`。ZIP 根目录包含 `SkillsManager.exe`、快速指南、README、更新说明和许可文件。自动更新依赖此目录布局及 GitHub 提供的附件摘要。

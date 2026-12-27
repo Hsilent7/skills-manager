@@ -1,5 +1,17 @@
 import manager as m,tempfile
 from pathlib import Path
+from unittest.mock import patch
+from build_release import check_release_version
+
+package=check_release_version()
+release=dict(tag_name='v'+m.APP_VERSION,assets=[dict(name=package,digest='sha256:'+'0'*64)])
+with patch.object(m,'github_json',return_value=release):
+    result=m.app_update_api(dict(a='app-update-check'))
+    assert result['current']==result['latest']==m.APP_VERSION
+    assert result['available'] and not result['newer']
+    with patch.object(m,'APP_VERSION','1.5.0'):
+        assert m.app_update_api(dict(a='app-update-check'))['newer']
+
 with tempfile.TemporaryDirectory() as t:
     m.home=Path(t)
     m.data=m.home/'data'

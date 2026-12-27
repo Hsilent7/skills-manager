@@ -25,8 +25,15 @@ function page(accept) {
   context.monitor = async () => events.push('monitor')
   context.toast = () => {}
   context.load = async () => {}
-  return { act: context.act, events }
+  return { act: context.act, skillCard: context.skillCard, events }
 }
+
+test('同名技能各自显示说明文件的内容并转义 HTML', () => {
+  const { skillCard } = page(false)
+  const item = { id: 'demo', name: 'pdf', kind: '个人', desc: '自定义 <标签>' }
+  assert.match(skillCard(item, true), /自定义 &lt;标签&gt;/)
+  assert.match(skillCard({ ...item, id: 'second', desc: '另一份说明' }, true), /另一份说明/)
+})
 
 for (const action of ['update', 'remove', 'restore']) {
   test(action + ' 取消时保留弹窗且不调用 API', async () => {

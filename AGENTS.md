@@ -39,6 +39,15 @@ py -3.12 -m venv .venv
 
 ## 验证与交付
 
+### 提交前的隐私检查
+
+- 在 [GitHub 邮箱设置](https://github.com/settings/emails) 找到自己的隐私邮箱。使用 `git config --local user.email "你的隐私邮箱"`，不要填写真实联系邮箱。没有其他钩子的克隆可运行 `git config --local core.hooksPath .githooks`，已有钩子时将检查合并到现有流程。
+- 本仓库的提交前钩子检查作者、提交者及暂存内容。使用能明确设置提交身份的 Git 客户端。发布前检查待推送提交的作者与提交者均为隐私邮箱，避免由未核实身份的工具代为创建提交。
+- 运行 `python privacy_check.py` 和 `python -m unittest discover -s tests`。打包脚本会再次检查发布输入，仅引入指定的图标文件。规则扫描无法识别所有隐私信息，上传截图前需人工核对。
+
+### 版本和测试
+
+- 开发版与正式版共用 `manager.py` 的 `APP_VERSION`。以 GitHub 最新正式版为基线，日常开发沿用该版本，准备新发布时统一递增。临时构建用目录或提交号区分，历史试验包的数字不参与排序。
 - 运行 `.\.venv\Scripts\python.exe verify.py`。测试应先把 `manager.home` 和 `manager.data` 指向临时目录，再调用 Flask 测试客户端。不要在用户的真实技能或 Codex 配置上做写入测试。
 - 修改前端动作时运行 `node --test tests/actions.test.js`。只用 Node 内置模块，桌面用户无需安装 Node。涉及窗口、文件选择器或目录联接时，再用隔离的测试数据验证 Windows 行为。
 - 检查 `git diff --check`、`git diff` 和未跟踪文件。记录已验证范围与剩余风险。变更功能时同步 README 和项目状态。

@@ -79,6 +79,8 @@ Windows x64 · 简体中文桌面版 · MIT · 免安装 · v1.6.0
 
 ~~~powershell
 python -m pip install -r requirements.txt
+python privacy_check.py
+python -m unittest discover -s tests
 python verify.py
 python manager.py
 node --test tests/actions.test.js
@@ -86,5 +88,7 @@ python build_release.py
 ~~~
 
 关闭调试窗口后再打包。前端测试使用 Node.js 24 内置模块。构建脚本将程序打包到 `dist\v1.6.0`，同时生成包含说明和许可证的 ZIP 以及 `SHA256SUMS.txt`。
+
+开发分支的技能卡片会直接显示各自 `SKILL.md` 中的说明。打包前自动检查本地配置、个人目录路径、邮箱和常见密钥。截图中的文字还需人工核对。
 
 开发前请阅读 [协作规范](https://github.com/Hsilent7/skills-manager/blob/main/AGENTS.md) 和 [项目状态与待办](https://github.com/Hsilent7/skills-manager/blob/main/PROJECT_STATUS.md)。
