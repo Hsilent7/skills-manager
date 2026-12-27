@@ -1,0 +1,56 @@
+name: Release 1.6.0 Desktop
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-1.6.0.yml']
+permissions:
+  contents: write
+concurrency: release-1.6.0
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Test desktop API
+        run: python verify.py
+      - name: Test UI actions
+        run: node --test tests/actions.test.js
+      - name: Package Windows desktop
+        run: python build_release.py
+      - name: Upload draft, verify both attachments and publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'SkillsManager-Desktop-1.6.0-win-x64.zip'
+          $dir = 'dist/v1.6.0'
+          $tag = 'v1.6.0'
+          $api = "repos/$env:GITHUB_REPOSITORY/releases"
+          if ((Get-Item "$dir/SkillsManager.exe").VersionInfo.ProductVersion -ne '1.6.0') { throw 'Unexpected EXE version' }
+          gh release create $tag "$dir/$zip" "$dir/SHA256SUMS.txt" --draft --target $env:GITHUB_SHA --title 'Skills Manager Desktop v1.6.0' --notes-file docs/release-1.6.0.md
+          if ($LASTEXITCODE) { throw 'Cannot create draft' }
+          $releases = gh api $api | ConvertFrom-Json
+          $draft = @($releases | Where-Object { $_.draft -and $_.tag_name -eq $tag -and $_.target_commitish -eq $env:GITHUB_SHA })
+          if ($draft.Count -ne 1) { throw 'Expected one matching draft' }
+          foreach ($name in @($zip, 'SHA256SUMS.txt')) {
+            $asset = @($draft[0].assets | Where-Object { $_.name -eq $name })
+            $hash = (Get-FileHash "$dir/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($asset.Count -ne 1 -or $asset[0].digest -ne "sha256:$hash") { throw "Checksum mismatch for $name" }
+          }
+          gh api --method PATCH "$api/$($draft[0].id)" -F draft=false -f make_latest=true --jq .html_url
+          if ($LASTEXITCODE) { throw 'Cannot publish verified draft' }

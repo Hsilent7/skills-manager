@@ -67,7 +67,7 @@ def doubao(p,action='info',platform='doubao'):
         dest.rmdir()
         record.unlink(missing_ok=True)
     return dict(state=state(),path=str(p if state()=='shared' else dest))
-APP_VERSION='1.5.0'
+APP_VERSION='1.6.0'
 RELEASE_REPO='Hsilent7/skills-manager'
 def app_update_api(q):
     import sys, zipfile
@@ -480,6 +480,10 @@ def secure():
     if request.host!=host or (request.method=='POST' and (request.headers.get('X-Key')!=key or request.headers.get('Origin')!='http://'+host)):abort(403)
 @app.get('/')
 def page():return read(base/'index.html').replace('TOKEN_VALUE',key),{'Cache-Control':'no-store','X-Frame-Options':'DENY'}
+@app.get('/assets/skills-manager.svg')
+def brand_icon():
+    from flask import send_file
+    return send_file(base/'assets/skills-manager.svg',mimetype='image/svg+xml')
 @app.post('/api')
 def api():
     try:
@@ -580,7 +584,7 @@ if($d.ShowDialog() -eq 'OK'){[Console]::Write([Convert]::ToBase64String([Text.En
         old=data/'backups'/k/target.name/'SKILL.md'
         check(old.is_file(),'备份说明不存在')
         import difflib
-        previous=old.read_text(encoding='utf8-sig').splitlines()
+        previous=old.read_text(encoding='utf-8-sig').splitlines()
         current=read(target/'SKILL.md').splitlines() if target.is_dir() and not linked(target) else []
         return dict(diff='\n'.join(difflib.unified_diff(previous,current,fromfile='备份',tofile='当前文件',lineterm=''))[:100000] or '内容一致')
     if a=='purge':
@@ -676,7 +680,8 @@ if __name__=='__main__':
     thread.start()
     try:
         desktop_window=webview.create_window('Skills Manager · 技能管理中心', 'http://'+host, width=1200,height=820,min_size=(800,560))
-        webview.start(gui='edgechromium',private_mode=False,storage_path=str(data/'desktop-webview'))
+        webview.start(gui='edgechromium',icon=str(base/'assets/skills-manager.ico'),
+                      private_mode=False,storage_path=str(data/'desktop-webview'))
     finally:
         server.shutdown()
         server.server_close()

@@ -1,6 +1,9 @@
 local/
 build/
 dist/
+/package-[0-9]*/
+/package-desktop-[0-9]*/
+/SkillsManager-Desktop-[0-9]*/
 __pycache__/
 *.spec
 *.zip

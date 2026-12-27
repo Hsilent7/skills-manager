@@ -1,10 +1,223 @@
-<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Skills Manager · 技能管理中心</title>
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skills Manager · 技能管理中心</title>
+<link rel="icon" href="assets/skills-manager.svg">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f6f7fb;color:#20253a;font:14px "Microsoft YaHei UI",sans-serif}button,input{font:inherit;color:inherit;border:1px solid #e1e4ee;background:white;border-radius:9px;padding:10px 15px}button{cursor:pointer}button:hover{background:#edf0ff;color:#5144cf}aside{position:fixed;width:225px;background:white;height:100vh;padding:30px 18px;border-right:1px solid #e6e8ef}strong{display:block;font:700 18px Arial;margin-bottom:46px}i{display:inline-grid;place-items:center;width:37px;height:37px;border-radius:11px;background:#6356e9;color:white;font:700 18px Arial;margin-right:9px}small,p{color:#71788e;line-height:1.7}aside button{display:flex;gap:14px;align-items:center;width:100%;border:none;padding:13px;margin:5px 0;text-align:left}aside button b{margin-left:auto;font-size:12px}aside small{padding-left:12px}.on{color:#5645d6;background:#eeecff;font-weight:bold}main{margin-left:225px;padding:38px 4vw;max-width:1550px}header,section,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}h1{margin:0;font-size:27px}header div,section input,footer span{flex:1}.primary,.primary:hover{background:#6356e9;color:white}section{margin:26px 0 20px}section input{min-width:160px;padding:13px 18px}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr));gap:16px}article{background:white;border:1px solid #e5e7f0;border-radius:15px;padding:21px;min-width:0;display:flex;flex-direction:column}article:hover{box-shadow:0 6px 22px #2525580c}article p{height:48px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}h3{font-size:16px;margin:0;overflow-wrap:anywhere}article header div{min-width:0}article i{width:44px;height:44px;font-size:20px;background:#efeaff;color:#6951dc}article:nth-child(3n+2) i{background:#dff6ef;color:#168a72}article:nth-child(3n) i{background:#ffeedd;color:#bb691d}footer{border-top:1px solid #edf0f5;padding-top:12px;margin-top:auto;font-size:13px}footer button,.star{border:none;padding:5px;color:#6254cf}.star{font-size:22px;color:#aaafc0}.fav{color:#e89a17}dialog{border:0;border-radius:18px;width:min(560px,94vw);padding:28px;color:inherit;overflow-wrap:anywhere}dialog::backdrop{background:#16193566}dialog input{width:100%}#toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#20253a;color:white;padding:14px 22px;border-radius:10px;z-index:5}#toast:empty{display:none}.red{color:#c73948}.green{color:#16836a}#status{position:absolute;bottom:30px;left:26px}
-@media(max-width:760px){aside{position:static;width:100%;height:auto;padding:12px}aside button{display:inline-flex;width:auto;gap:6px;padding:8px}aside small,#status{display:none}strong{margin:0 0 10px}main{margin:0;padding:18px}}
-</style><aside><strong><i>✦</i>Skills Manager</strong><small>技能库</small><nav id="nav"></nav><button onclick="settingsAI()">◎　AI 平台</button><button onclick="marketView()">▦　技能市场</button><button onclick="setView()">▧　技能组合</button><button onclick="folderView()">▤　技能文件夹</button><button onclick="quitApp()">退出服务</button><small id="status" class=green>●　仅限本机访问</small></aside>
-<main><header><div><h1 id="title">全部技能</h1><small id="sub"></small></div><button onclick="load()">↻　刷新</button><button class=primary onclick="install()">＋ 导入技能</button></header><section><input id="search" placeholder="搜索技能名称、用途或目录…" oninput="draw()"><button onclick="filterOnly()" id="only">仅可管理</button></section><article id="task" style="display:none;margin-bottom:18px;overflow-wrap:anywhere" role="status"></article><div id="grid"></div></main><dialog id="modal"></dialog><div id="toast"></div>
+:root{--ink:#202131;--muted:#737785;--line:#e5e6ed;--accent:#6046db;--tint:#efecff;--rail:214px;--gap:16px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:white;color:var(--ink);font:14px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit;background:white;border:1px solid var(--line);border-radius:9px;padding:8px 14px;max-width:100%}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+button:hover{background:#f5f5f9;color:var(--accent)}
+button:disabled{cursor:default;opacity:.55}
+:focus-visible{outline:2px solid #9682fa;outline-offset:2px}
+input{accent-color:var(--accent)}
+input::placeholder{color:#9195a2}
+svg{width:18px;height:18px;flex:none;vertical-align:middle}
+.primary{background:var(--accent);border-color:transparent;color:white;font-weight:500}
+.primary:hover{color:white;background:#5035c9}
+.on,.on:hover{background:var(--tint);color:#553ac9;border-color:transparent;font-weight:600}
+small,p{color:var(--muted);line-height:1.7}
+small{font-size:12px}
+p{overflow-wrap:anywhere}
+h1,h2,h3{margin:0;line-height:1.4;overflow-wrap:anywhere}
+h1{font-size:25px;letter-spacing:-.6px}
+h2{font-size:20px;margin-bottom:16px}
+h3{font-size:16px;font-weight:600}
+.red{color:#bf3947}.green{color:#12825d}
+header,section,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header div,footer span{flex:1;min-width:0}
+aside{position:fixed;inset:0 auto 0 0;width:var(--rail);display:flex;flex-direction:column;background:#f8f9fc;border-right:1px solid #ededf3}
+.brand{display:flex;align-items:center;gap:10px;padding:28px 0 25px 23px;font:650 18px "Segoe UI",sans-serif;letter-spacing:-.55px}
+.brand img{width:34px;height:34px}
+nav{overflow:auto;flex:1;padding:0 14px 12px;scrollbar-width:thin}
+nav small{display:block;padding:6px 12px 8px;color:#818593;font-weight:500}
+nav small:not(:first-child){margin-top:16px}
+nav button{width:100%;justify-content:flex-start;gap:12px;color:#505565;background:none;border:0;height:41px;margin:1px 0;padding:0 12px}
+nav button:not(.on):hover,.rail-bottom button:hover{background:#eeeef6}
+nav button b{margin-left:auto;font:500 12px "Segoe UI";color:#888d9b;font-variant-numeric:tabular-nums}
+nav button.on b{color:inherit}
+.rail-bottom{display:flex;align-items:center;gap:3px;border-top:1px solid var(--line);margin:0 15px;padding:15px 0}
+.rail-bottom button,.star,.dismiss{padding:7px;border:0;background:none;color:var(--muted)}
+#status{display:flex;align-items:center;gap:8px;padding-left:9px;margin-right:auto}
+.dot:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#20ac7d;flex:none}
+main{margin-left:var(--rail);padding:30px clamp(24px,3vw,54px) 40px;max-width:1600px}
+.heading{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+#sub{font-size:13px}
+#sub:empty{display:none}
+.toolbar{margin:24px 0 22px;gap:18px}
+.search-box{position:relative;flex:1;min-width:140px;display:flex;align-items:center}
+.search-box svg{position:absolute;left:14px;color:#828797;pointer-events:none}
+#search{width:100%;padding:10px 14px 10px 42px;background:#f8f9fc;border-color:#e9eaf1}
+#search:focus{background:white}
+#only{border:none;background:none;padding:7px 0;color:#575c6b;font-size:13px;gap:9px}
+.switch{display:inline-block;border-radius:12px;width:30px;height:17px;background:#c8cad4;position:relative;flex:none}
+.switch:after{content:"";position:absolute;width:13px;height:13px;top:2px;left:2px;background:white;border-radius:50%;box-shadow:0 1px 2px #1a15541a;transition:transform .15s}
+[aria-checked=true] .switch{background:var(--accent)}
+[aria-checked=true] .switch:after{transform:translateX(13px)}
+#views{display:flex;gap:2px;padding:3px;border-radius:9px;background:#f1f2f7}
+#views button{padding:7px 9px;border:0;background:none;border-radius:6px;color:#838797}
+#views [aria-pressed=true]{background:white;color:var(--accent);box-shadow:0 1px 4px #2424451c}
+#grid,#marketGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(268px,100%),1fr));gap:var(--gap)}
+article{background:white;border:1px solid var(--line);border-radius:14px;padding:17px 19px;min-width:0;display:flex;flex-direction:column}
+#grid article{transition:border-color .16s,box-shadow .16s}
+#grid article:hover{border-color:#d2ccef;box-shadow:0 4px 16px #2a225609}
+article p{margin:12px 0;color:#666c7d;font-size:13px;line-height:1.7}
+#grid article:not(#task) p{height:3.4em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.skill header{flex-wrap:nowrap;gap:12px;min-width:0}
+.skill h3,.skill header small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.skill h3{letter-spacing:-.2px}
+.skill header small{margin-top:2px}
+.glyph{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:11px;color:#7151d8;background:#f1edff}
+.glyph svg{width:23px;height:23px}
+.blue{color:#3674ce;background:#eaf2ff}.mint{color:#128568;background:#e2f7ef}
+.rose{color:#cf5272;background:#ffedf1}.amber{color:#d0762d;background:#fff1df}
+.cyan{color:#167f9f;background:#e3f6fb}
+.star{color:#b2b6c3;margin-right:-6px;border-radius:7px}
+.star:hover,.fav{color:#e7a22c}
+.fav svg{fill:currentColor}
+footer{border-top:1px solid #eeeef4;padding-top:12px;margin-top:auto;gap:8px;color:var(--muted);font-size:13px}
+footer button{border:0;padding:5px 7px;font-size:13px;color:#626879;gap:4px}
+footer svg{width:15px;height:15px}
+footer .launch{background:#f3f1ff;color:var(--accent);padding:6px 10px;gap:6px}
+footer .launch:hover{background:#e9e5ff}
+.state{display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;flex:1}
+.state button{padding:5px 0;gap:6px;background:none;font-size:12px;color:inherit}
+.state .switch{width:25px;height:14px}
+.state .switch:after{width:10px;height:10px}
+.state [aria-checked=true] .switch{background:#23a880}
+.state [aria-checked=true] .switch:after{transform:translateX(11px)}
+.details{padding-right:0}
+#grid.rows{grid-template-columns:1fr;gap:0;border-top:1px solid var(--line)}
+#grid.rows .skill{display:grid;grid-template-columns:minmax(180px,1fr) minmax(110px,1.25fr) auto;align-items:center;gap:20px;padding:15px 6px;border:0;border-radius:0;border-bottom:1px solid var(--line);box-shadow:none}
+#grid.rows .skill:hover{background:#fafaff}
+#grid.rows .skill:not(#task) p{margin:0;height:auto}
+.rows footer{min-width:234px;border:0;padding:0;margin:auto 0}
+.rows .state{min-width:78px}
+.empty{grid-column:1/-1;text-align:center;padding:12vh 16px;color:var(--muted)}
+.empty svg{width:36px;height:36px;margin-bottom:14px;color:#9792bd}
+.empty h3{color:#575c6e}
+#marketTools,#marketGrid{grid-column:1/-1}
+#marketGrid footer button:last-child{color:var(--accent);margin-left:auto}
+#task{margin-bottom:18px;overflow-wrap:anywhere;background:#faf9ff}
+progress{accent-color:var(--accent)}
+dialog{border:none;border-radius:18px;width:min(580px,94vw);max-height:88vh;padding:28px;color:inherit;box-shadow:0 20px 80px #16172e24;overflow-wrap:anywhere;scrollbar-width:thin}
+dialog::backdrop{background:#21243c50}
+dialog input{width:100%}
+dialog h2{padding-right:25px}
+dialog>header:first-child{padding-right:26px}
+dialog article{padding:16px;margin:10px 0;border-radius:11px}
+dialog article p{margin:8px 0 12px}
+dialog>header+button{margin-top:10px}
+dialog p:empty{margin:0}
+dialog select{padding:8px!important}
+dialog textarea{resize:vertical}
+.dismiss{position:absolute;right:15px;top:15px}
+#toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#222538;color:white;padding:12px 20px;border-radius:10px;z-index:5;overflow-wrap:anywhere}
+#toast:empty{display:none}
+@media(max-height:725px){
+ .brand{padding-block:17px}nav button{height:35px}nav small:not(:first-child){margin-top:8px}.rail-bottom{padding:9px 0}
+}
+@media(max-height:585px){
+ .brand{padding-block:12px}nav button{height:31px}nav small{padding-block:2px}nav{padding-bottom:4px}
+}
+@media(max-width:1050px){
+ :root{--rail:186px;--gap:13px}.brand{font-size:16px;padding-left:16px;gap:8px}.brand img{width:30px;height:30px}
+ nav{padding-inline:10px}.rail-bottom{margin-inline:10px}#status{padding-left:5px}
+ main{padding:24px 20px}.toolbar{gap:12px}article{padding:15px}
+ #grid.rows .skill{grid-template-columns:minmax(0,1fr) auto;gap:6px 16px}
+ #grid.rows .skill p{grid-column:1/-1}
+ .rows footer{grid-row:1;grid-column:2}
+}
+@media(max-width:860px){
+ #grid,#marketGrid{grid-template-columns:repeat(auto-fill,minmax(min(244px,100%),1fr))}
+ footer{gap:5px}.skill header{gap:9px}.glyph{width:36px;height:36px}.toolbar{margin:18px 0}
+}
+@media(max-width:740px){
+ :root{--rail:62px}.brand{font-size:0;padding:16px}
+ nav{padding:0 8px}nav button{justify-content:center;padding:0;font-size:0;gap:0}
+ nav b,nav small,#status{display:none}.rail-bottom{flex-direction:column}
+ #grid.rows .skill{grid-template-columns:1fr}.rows footer{grid-column:1;grid-row:auto}
+}
+@media(max-width:560px){
+ .toolbar{gap:8px}.search-box{flex-basis:100%}#views{margin-left:auto}
+ main{padding:16px 12px}.heading{flex-basis:100%}h1{font-size:21px}
+}
+</style>
+<aside>
+ <div class="brand"><img src="assets/skills-manager.svg" alt="">Skills Manager</div>
+ <nav id="nav" aria-label="主导航"></nav>
+ <div class="rail-bottom">
+  <small id="status" class="dot" title="仅限本机访问">本机运行中</small>
+  <button data-icon="download" title="检查管理中心更新" aria-label="检查管理中心更新" onclick="checkAppUpdate()"></button>
+  <button data-icon="power" title="退出服务" aria-label="退出服务" onclick="quitApp()"></button>
+ </div>
+</aside>
+<main>
+ <header>
+  <div class="heading"><h1 id="title">全部技能</h1><small id="sub" aria-live="polite"></small></div>
+  <button data-icon="refresh" onclick="refreshView()">刷新</button>
+  <button data-icon="plus" class="primary" onclick="install()">导入技能</button>
+ </header>
+ <section class="toolbar">
+  <label class="search-box" data-icon="search"><input type="search" id="search" placeholder="搜索技能名称、用途或目录" aria-label="搜索技能"></label>
+  <button role="switch" aria-checked="true" onclick="filterOnly()" id="only"><span class="switch"></span>仅可管理</button>
+  <div id="views" role="group" aria-label="显示方式">
+   <button id="cards" data-icon="grid" title="卡片视图" aria-label="卡片视图" onclick="setLayout(false)"></button>
+   <button id="rows" data-icon="rows" title="列表视图" aria-label="列表视图" onclick="setLayout(true)"></button>
+  </div>
+ </section>
+ <article id="task" style="display:none" role="status"></article>
+ <div id="grid"></div>
+</main>
+<dialog id="modal"></dialog><div id="toast" role="status"></div>
 <script>
+const paths={
+ grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ rows:'M4 5h1m4 0h12M4 12h1m4 0h12M4 19h1m4 0h12',
+ box:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5',
+ star:'M12 2.5l3 6.2 6.9 1-5 4.8 1.2 6.8-6.1-3.2-6.1 3.2 1.2-6.8-5-4.8 6.9-1z',
+ plug:'M9 3v5m6-5v5M5 8h14M7 8v4a5 5 0 0 0 10 0V8m-5 9v4',
+ cpu:'M6 5h12q1 0 1 1v12q0 1-1 1H6q-1 0-1-1V6q0-1 1-1M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3',
+ history:'M3 10a9 9 0 1 1 2 8M3 4v6h6m3-3v5l3 2',
+ folder:'M3 7V6q0-2 2-2h5l2 3h7q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM3 10h18',
+ layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+ store:'M3 10l2-7h14l2 7a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zm2 3v8h14v-8M10 21v-5h4v5',
+ spark:'M10 4Q11 12 19 13 11 14 10 22 9 14 1 13 9 12 10 4ZM19 2v6m-3-3h6',
+ refresh:'M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5m-4 5a8 8 0 0 0 14 4l3-3m0 5v-5h-5',
+ search:'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM15.5 15.5 21 21',
+ plus:'M12 4v16M4 12h16', close:'M6 6l12 12M6 18 18 6', right:'m9 6 6 6-6 6',
+ download:'M12 3v12m-5-5 5 5 5-5M4 15v3q0 2 2 2h12q2 0 2-2v-3',
+ power:'M12 2v10M6 5a9 9 0 1 0 12 0',
+ slides:'M2 4h20M4 4v12h16V4m-8 12v5m-4 0 4-3 4 3M8 12l3-3 2 2 3-3',
+ image:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 17l6-6 4 4 3-3 5 5M15 8a1 1 0 1 0 2 0 1 1 0 0 0-2 0',
+ doc:'M6 2h8l5 5v14H5V2zM14 2v6h5M9 12h6m-6 4h4',
+ sheet:'M3 4h18v16H3zM3 9h18M3 14h18M10 9v11',
+ code:'m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
+ chart:'M4 19V5m0 14h17M9 15v-4m5 4V4m5 11V8',
+ pen:'m4 15 12-12q1-1 2 0l3 3q1 1 0 2L9 20l-6 1zM14 5l5 5M4 15l5 5',
+ book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1zm0 0v14',
+ lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 4v3',
+}
+function icon(name){
+ return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>'
+}
+for(const el of document.querySelectorAll('[data-icon]'))el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon))
+function glyph(name){
+ const rules=[
+  [/ppt|slide|presentation/i,'slides','amber'],[/pdf/i,'doc','rose'],[/excel|spreadsheet|xlsx/i,'sheet','mint'],
+  [/image|photo|canvas|design|图像|画布|主题/i,'image',''],[/visual|chart|data|analysis/i,'chart','cyan'],
+  [/openai-docs|research|search|read/i,'book','cyan'],[/document|docx|word|markdown/i,'doc','blue'],
+  [/creator|write|edit|创建|品牌/i,'pen','rose'],[/install|download/i,'download','mint'],
+  [/code|dev|frontend|web|github|test|api|前端|网页/i,'code','blue'],[/security|safe/i,'lock','mint'],
+  [/沟通|协作/,'book','cyan']
+ ]
+ const [,symbol,tone]=rules.find(([pattern])=>pattern.test(name))||[null,'box','']
+ return '<span class="glyph '+tone+'">'+icon(symbol)+'</span>'
+}
 async function checkAppUpdate(){
  show('<h2>管理中心更新</h2><p>正在查询 GitHub 发布版本…</p><div id="updateInfo"></div>')
  try{
@@ -19,7 +232,6 @@ async function checkAppUpdate(){
  if(d.newer&&!d.available)el.append(document.createTextNode('此版本缺少可校验的 Windows 更新包，请从 GitHub 发布页手动下载。'))
  }catch(e){if($('updateInfo'))$('updateInfo').textContent=e.message}
 }
-document.querySelector('aside').insertAdjacentHTML('beforeend','<button id="checkAppUpdate" onclick="checkAppUpdate()">检查管理中心更新</button>')
 const $=s=>document.getElementById(s),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 let libraryPath='',codexPath='',folders=[],trash=[],list=[],backs={},tab=0,only=true,favs=JSON.parse(localStorage.favs||'[]'),timer
 const cn={'ppt-master':'将文档或主题制作成可编辑的 PowerPoint，支持模板、图表和演讲备注。','netease-uu-booster':'网易 UU 加速器提供的本地技能。','imagegen':'生成和编辑图片，制作插画、透明素材及视觉草图。','skill-creator':'创建或修改自定义技能。','skill-installer':'从 GitHub 下载并安装技能。','openai-docs':'查询 OpenAI 和 Codex 官方使用文档。',presentations:'制作、编辑和检查演示文稿。',documents:'创建和编辑 Word 文档。',spreadsheets:'处理表格、公式与数据图表。',pdf:'读取、生成和检查 PDF 文档。',visualize:'创建交互式图表与可视化演示。'}
@@ -28,17 +240,90 @@ function toast(s){clearTimeout(timer);$('toast').textContent=s;timer=setTimeout(
 async function load(){try{let d=await api('list');libraryPath=d.library;codexPath=d.codex;list=d.items;folders=d.folders||[];trash=d.trash||[];backs=d.backups;draw()}catch(e){toast(e.message)}}
 function filterOnly(){only=!only;draw()}
 function star(id){favs=favs.includes(id)?favs.filter(x=>x!=id):[...favs,id];localStorage.favs=JSON.stringify(favs);draw()}
+let rowMode=localStorage.skillLayout==='rows',inMarket=false
+function setLayout(rows){
+ rowMode=rows
+ localStorage.skillLayout=rows?'rows':'cards'
+ applyLayout()
+}
+function applyLayout(){
+ $('views').hidden=inMarket||tab===5
+ $('grid').classList.toggle('rows',rowMode&&!$('views').hidden)
+ $('rows').setAttribute('aria-pressed',rowMode)
+ $('cards').setAttribute('aria-pressed',!rowMode)
+}
+function selectTab(index){
+ inMarket=false
+ tab=index
+ only=false
+ $('search').value=''
+ draw()
+ window.scrollTo(0,0)
+}
+function refreshView(){
+ if(inMarket)return marketQuery!==null?searchMarket(marketPage):marketDraw()
+ return load()
+}
+function navBar(groups){
+ const tabs=['全部技能','我的安装','收藏夹','插件技能','系统技能','备份中心']
+ const symbols=['grid','box','star','plug','cpu','history']
+ function action(label,symbol,fn,active=false,count=''){
+  return `<button title="${label}" ${active?'class="on" aria-current="page"':''} onclick="${fn}">${icon(symbol)}${label}<b>${count}</b></button>`
+ }
+ const item=j=>action(tabs[j],symbols[j],'selectTab('+j+')',!inMarket&&tab===j,groups[j].length)
+ $('nav').innerHTML='<small>技能库</small>'+[0,1,2,3,4].map(item).join('')+'<small>管理</small>'+
+  action('技能市场','store','marketView()',inMarket)+action('AI 平台','spark','settingsAI()')+
+  action('技能组合','layers','setView()')+action('技能文件夹','folder','folderView()')+item(5)
+ return tabs[tab]
+}
+function skillCard(x,duplicate){
+ const fav=favs.includes(x.id),name=esc(x.name),description=esc(cn[x.name]||x.desc)
+ const kind=esc([x.kind,x.plugin,duplicate?'同名':''].filter(Boolean).join(' · '))
+ let state=x.editable?'<span class="state green dot">'+(x.kind==='外部'?'外部目录':'本地技能')+'</span>':'<span class="state">'+icon('lock')+'只读</span>'
+ if(x.editable&&x.kind==='个人'){
+  const label=x.enabled?'禁用':'启用'
+  state=`<span class="state"><button role="switch" aria-label="${label} ${name}" title="${label}此技能，重启 Codex 后生效" aria-checked="${x.enabled}" onclick="detailAction('toggle','${x.id}')"><span class="switch"></span>${x.enabled?'已启用':'已禁用'}</button></span>`
+ }
+ return `<article class="skill">
+  <header>${glyph(x.name)}<div><h3 title="${name}">${name}</h3><small title="${kind}">${kind}</small></div>
+   <button title="${fav?'取消收藏':'收藏'}" aria-label="收藏 ${name}" aria-pressed="${fav}" class="star ${fav?'fav':''}" onclick="star('${x.id}')">${icon('star')}</button>
+  </header>
+  <p title="${description}">${description}</p>
+  <footer>${state}
+   ${x.editable&&x.enabled?`<button class="launch" onclick="launchSkill('${x.id}')">${icon('spark')}选择 AI</button>`:''}
+   <button class="details" onclick="detail('${x.id}')">详情${icon('right')}</button>
+  </footer>
+ </article>`
+}
 function draw(){
- $('search').oninput=()=>draw();$('only').hidden=false
-let groups=[list,list.filter(x=>['独立库','个人','项目','链接','外部'].includes(x.kind)),list.filter(x=>favs.includes(x.id)),list.filter(x=>x.kind=='插件'),list.filter(x=>x.kind=='系统'),Object.keys(backs).sort().reverse()],names=['全部技能','我的安装','收藏夹','插件技能','系统技能','备份中心']
-$('nav').innerHTML=names.map((n,j)=>'<button class="'+(j==tab?'on':'')+'" onclick="tab='+j+';only=false;search.value=\'\';draw()">'+['▦','◇','☆','⊞','⚙','↺'][j]+'　'+n+'<b>'+groups[j].length+'</b></button>').join('')
-$('title').textContent=tab===0&&only?'可管理的技能':names[tab];$('only').className=only?'on':'';$('only').hidden=tab==5
-$('only').textContent=only?'取消筛选':'仅可管理'
-let q=$('search').value.toLowerCase(),arr=groups[tab].filter(x=>tab==5?(backs[x]+x).toLowerCase().includes(q):(!only||x.editable)&&[x.name,x.desc,x.path,cn[x.name],x.plugin].join(' ').toLowerCase().includes(q))
-$('sub').textContent=arr.length+' 项 · '+(tab==5?'回收站与历史备份 · 永久删除仅影响所选版本':'按本机文件扫描，插件缓存不代表已启用')
-$('grid').innerHTML=arr.map(x=>tab==5?backupCard(x):
-`<article><header><i>${esc(x.name[0]?.toUpperCase())}</i><div><h3>${esc(x.name)}</h3><small>${esc(x.kind+' '+x.plugin)}</small></div><button aria-label="收藏" class="star ${favs.includes(x.id)?'fav':''}" onclick="star('${x.id}')">${favs.includes(x.id)?'★':'☆'}</button></header><p>${esc(cn[x.name]||x.desc)}</p><footer><span class="${x.editable&&x.enabled?'green':''}">${x.kind==='独立库'?'本地技能':x.kind==='外部'?'外部目录':x.editable?(x.enabled?'● 已启用':'○ 已禁用'):'只读'}${list.filter(y=>x.name==y.name).length>1?' · 同名，查看详情':''}</span>${x.editable&&x.kind==='个人'?`<button onclick="detailAction('toggle','${x.id}')">${x.enabled?'禁用':'启用'}</button>`:''}${x.editable&&x.enabled?`<button style="background:#efeaff;padding:6px 9px" onclick="launchSkill('${x.id}')">选择 AI</button>`:''}<button onclick="detail('${x.id}')">详情 ›</button></footer></article>`).join('')||'<p>暂无匹配项目</p>'}
-function show(html){$('modal').innerHTML=html+'<br><button onclick="modal.close()">关闭</button>';$('modal').showModal()}
+ const groups=[list,list.filter(x=>['独立库','个人','项目','链接','外部'].includes(x.kind)),list.filter(x=>favs.includes(x.id)),list.filter(x=>x.kind=='插件'),list.filter(x=>x.kind=='系统'),Object.keys(backs).sort().reverse()]
+ const label=navBar(groups)
+ applyLayout()
+ if(inMarket)return marketDraw()
+ $('title').textContent=label
+ $('search').placeholder=tab===5?'搜索备份名称或路径':'搜索技能名称、用途或目录'
+ $('search').oninput=draw
+ $('search').onkeydown=null
+ $('only').hidden=tab===5||tab===3||tab===4
+ $('only').setAttribute('aria-checked',only)
+ const q=$('search').value.trim().toLowerCase()
+ const arr=groups[tab].filter(x=>tab===5?(backs[x]+x).toLowerCase().includes(q):
+  (!only||x.editable)&&[x.name,x.desc,x.path,cn[x.name],x.plugin].join(' ').toLowerCase().includes(q))
+ const count=arr.length===groups[tab].length?arr.length:arr.length+' / '+groups[tab].length
+ $('sub').textContent=count+' 项'+(tab===5?' · 回收站与历史备份':tab===3?' · 插件缓存不代表已启用':'')
+ const counts=new Map()
+ for(const x of list)counts.set(x.name,(counts.get(x.name)||0)+1)
+ $('grid').innerHTML=arr.map(x=>tab===5?backupCard(x):skillCard(x,counts.get(x.name)>1)).join('')||
+  '<div class="empty">'+icon(q?'search':tab===2?'star':'layers')+'<h3>'+
+  (q?'没有匹配结果':tab===2?'还没有收藏的技能':tab===5?'暂无备份':'暂无技能')+'</h3><p>'+
+  (q?'试试其他关键词':only&&list.length?'关闭「仅可管理」可查看只读技能':tab===2?'点击技能旁的星标即可收藏':'')+'</p>'+
+  (!q&&tab===0?'<button onclick="folderView()">添加本地文件夹</button>':'')+'</div>'
+}
+function show(html){
+ $('modal').innerHTML=html+'<button class="dismiss" title="关闭" aria-label="关闭" onclick="modal.close()">'+icon('close')+'</button>'
+ $('modal').showModal()
+ $('modal').scrollTop=0
+}
 
 
 
@@ -234,7 +519,7 @@ async function folderAction(a,i){
   if(a==='browse'){let d=await api(a);if(d.path)$('pathBox').value=d.path;return}
   let path=a==='forget'?folders[i].path:$('pathBox').value
   if(a==='forget'&&!confirm('停止管理 '+path+' ？原文件和备份都会保留。'))return
-  await api(a,path);tab=1;only=false;$('search').value='';await load();folderView()
+  await api(a,path);selectTab(1);await load();folderView()
  }catch(e){$('folderErr').textContent=e.message}
 }
 function labelFor(k){return k.slice(0,4)+'-'+k.slice(4,6)+'-'+k.slice(6,8)+' '+k.slice(9,11)+':'+k.slice(11,13)+':'+k.slice(13,15)}
@@ -252,18 +537,30 @@ const marketItems=[
  ['主题设计','制作文档主题','theme-factory','设计'],
  ['内部沟通','编写内部沟通材料','internal-comms','办公']
 ].map(([name,desc,slug,category])=>({name,desc,slug,category,source:'Anthropic',url:'https://github.com/anthropics/skills/tree/main/skills/'+slug}))
-let marketRepos=[],marketPage=1,marketMore=false,marketQuery=''
+let marketRepos=[],marketPage=1,marketMore=false,marketQuery=null,marketRequest=0
 function marketView(){
+ inMarket=true
+ window.scrollTo(0,0)
  $('title').textContent='技能市场'
- $('sub').textContent='联网搜索 GitHub 公开仓库'
  $('only').hidden=true
- $('search').oninput=()=>marketDraw()
- $('grid').innerHTML='<div id="marketTools" style="grid-column:1/-1"><header><button class="primary" id="onlineSearch">搜索 GitHub</button><button id="openRepo">浏览指定仓库</button><button id="featured">精选技能</button><button id="backLibrary">返回技能库</button></header><p>在上方输入关键词，例如 ppt、pdf、design。留空可浏览热门仓库。</p></div><div id="marketGrid" style="grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px"></div>'
+ $('search').value=''
+ $('search').placeholder='筛选精选技能，按 Enter 搜索 GitHub'
+ $('search').oninput=featuredView
+ $('search').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)searchMarket(1)}
+ $('grid').innerHTML='<div id="marketTools"><header><button class="primary" id="onlineSearch">搜索 GitHub</button><button id="openRepo">浏览指定仓库</button><button id="featured">精选技能</button><button id="backLibrary">返回技能库</button></header></div><div id="marketGrid"></div>'
  $('onlineSearch').onclick=()=>searchMarket(1)
  $('openRepo').onclick=()=>{const raw=prompt('输入 GitHub 仓库地址或 owner/repo');if(!raw)return;const repo=raw.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/,'');browseRepo(repo)}
- $('featured').onclick=()=>{marketRepos=[];marketDraw()}
- $('backLibrary').onclick=()=>{ $('search').value='';only=true;draw()}
- marketRepos=[];marketDraw()
+ $('featured').onclick=()=>{$('search').value='';featuredView()}
+ $('backLibrary').onclick=()=>selectTab(0)
+ featuredView()
+ draw()
+}
+function featuredView(){
+ marketRequest++
+ marketRepos=[]
+ marketQuery=null
+ $('sub').textContent='精选技能'
+ marketDraw()
 }
 function marketDraw(){
  if(!$('marketGrid'))return
@@ -272,31 +569,34 @@ function marketDraw(){
  grid.replaceChildren()
  function card(title,desc,buttons){
   const el=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p'),f=document.createElement('footer')
-  h.textContent=title;p.textContent=desc;el.append(h,p,f)
+  const head=document.createElement('header')
+  head.innerHTML=glyph(title)
+  h.textContent=title;h.style.flex='1';head.append(h);p.textContent=desc;el.append(head,p,f)
   buttons.forEach(([label,fn])=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;f.append(b)})
   grid.append(el)
  }
- if(marketRepos.length){
+ if(marketQuery!==null){
   marketRepos.forEach(r=>{
-   const installed=list.some(x=>x.source?.url?.toLowerCase().startsWith(('https://github.com/'+r.repo).toLowerCase()))
+   const installed=list.some(x=>x.source?.url?.split('/').slice(0,5).join('/').replace(/\.git$/i,'').toLowerCase()===('https://github.com/'+r.repo).toLowerCase())
    card(r.repo,'★ '+r.stars+(installed?' · 已安装':'')+' · '+r.desc,[['浏览技能',()=>browseRepo(r.repo)]])
   })
   if(marketMore){const b=document.createElement('button');b.textContent='下一页';b.onclick=()=>searchMarket(marketPage+1);grid.append(b)}
  }else{
   marketItems.filter(x=>[x.name,x.desc,x.slug,x.category,x.source].join(' ').toLowerCase().includes(q)).forEach(x=>card(x.name,x.category+' · '+x.source+' · '+x.desc,[['详情',()=>marketDetail(x.slug)],['导入',()=>marketInstall(x.slug)]]))
  }
+ if(!grid.childElementCount)grid.textContent=marketQuery===null?'没有匹配的精选技能，可按 Enter 搜索 GitHub。':'没有结果，请换关键词重试。'
 }
 async function searchMarket(page){
+ const request=++marketRequest
  const query=$('search').value.trim()
  $('sub').textContent='正在连接 GitHub…'
  try{
  const d=await api('market-search','',{query,page})
- if(!$('marketGrid'))return
+ if(!$('marketGrid')||request!==marketRequest)return
  marketRepos=d.rows;marketPage=page;marketMore=d.more;marketQuery=query
  $('sub').textContent='GitHub 搜索 · 第 '+page+' 页 · '+d.rows.length+' 个仓库'
- if(!d.rows.length){$('marketGrid').textContent='没有结果，请换关键词重试';return}
  marketDraw()
- }catch(e){$('sub').textContent=e.message;toast(e.message)}
+ }catch(e){if($('marketGrid')&&request===marketRequest){$('sub').textContent=e.message;toast(e.message)}}
 }
 async function browseRepo(repo){
  show('<h2>浏览仓库</h2><p id="repoStatus">正在读取 GitHub 技能目录…</p><div id="repoRows" style="max-height:50vh;overflow:auto"></div>')
@@ -390,12 +690,18 @@ async function monitor(){
  }catch(e){$('task').style.display='block';$('task').textContent='暂时无法获取任务状态，正在重新连接…';pollTimer=setTimeout(monitor,3000)}
 }
 async function act(a,id,url){
+if(['restore','remove','update'].includes(a)&&!confirm({
+ restore:'恢复此备份？如有现有文件，会先备份再替换。',
+ remove:'将此技能移入回收站？可在备份中心恢复。',
+ update:'更新此技能？将先备份，再用远程版本替换本地文件。'
+}[a]))return
 if(['install','update','check'].includes(a)){
  if(a==='install'&&!url){$('url').focus();$('url').placeholder='请先填写 GitHub 地址';return}
  $('modal').close()
  try{await api(a,id,url);await monitor()}catch(e){toast(e.message);await monitor()}
  return
-}if(['restore','remove','update'].includes(a)&&!confirm('将'+({restore:'恢复备份并替换现有文件',remove:'此技能移入备份中心，可随时恢复',update:'备份并用远程版本替换本地文件'})[a]+'，确定继续？'))return;$('modal').close();toast('正在处理…');try{toast((await api(a,id,url)).msg);await load()}catch(e){toast(e.message)}}
+}
+$('modal').close();toast('正在处理…');try{toast((await api(a,id,url)).msg);await load()}catch(e){toast(e.message)}}
 function detailAction(a,id){if(a==='edit')editSkill(id);else act(a,id)}
 async function editSkill(id){
  try{
@@ -412,8 +718,8 @@ function welcome(){
  <p>无需安装任何指定的 AI 软件。技能保存在本机，可按需共享给多个平台。</p>
  <article><h3>使用独立技能库</h3><p style="height:auto;overflow-wrap:anywhere">${esc(libraryPath)}</p><button class="primary" onclick="finishSetup('')">使用独立库</button></article>
  <p>已有技能？添加包含多个技能的文件夹，即可原地管理并作为默认安装位置。不会移动已有文件。</p>
- <header><button onclick="setupFolder()">选择已有目录</button>${codexPath?'<button onclick="finishSetup(codexPath)">沿用 Codex 目录</button>':''}</header>
- <p id="setupError" class="red"></p><button onclick="settingsAI()">查看和检测 AI 平台</button>`)
+ <header><button onclick="setupFolder()">选择已有目录</button>${codexPath?'<button onclick="finishSetup(codexPath)">沿用 Codex 目录</button>':''}<button onclick="settingsAI()">查看 AI 平台</button></header>
+ <p id="setupError" class="red"></p>`)
 }
 function finishSetup(path){
  localStorage.setItem('installFolder',path)
@@ -433,5 +739,3 @@ async function setupFolder(){
 load().then(()=>{if(libraryPath&&!localStorage.configured&&!localStorage.installFolder&&!list.some(x=>x.editable)&&!folders.length&&!Object.keys(backs).length)welcome()});monitor()
 
 </script></html>
-
-

@@ -1,45 +1,90 @@
 # Skills Manager | 技能管理中心
 
-Windows x64 · 中文桌面版 · MIT · v1.5.0
+Windows x64 · 简体中文桌面版 · MIT · 免安装 · v1.6.0
 
-[下载 Windows 免安装版](https://github.com/Hsilent7/skills-manager/releases/latest) · [历史版本](https://github.com/Hsilent7/skills-manager/releases)
+[下载 Windows x64 免安装包](https://github.com/Hsilent7/skills-manager/releases/download/v1.6.0/SkillsManager-Desktop-1.6.0-win-x64.zip) · [更新说明和校验文件](https://github.com/Hsilent7/skills-manager/releases/tag/v1.6.0) · [历史版本](https://github.com/Hsilent7/skills-manager/releases)
 
-统一管理本机 AI 技能。搜索 GitHub 公开仓库、导入技能、关联支持本地技能的 AI 平台，或从回收站恢复文件。运行管理中心无需安装 Codex 或 Python。
+在一处管理电脑上的 AI 技能。你可以从 GitHub 下载技能，也可以直接添加已有文件夹，再选择用哪个 AI 打开。支持本地技能的平台可以共用同一份文件，无需重复下载。
+
+**无需安装 Codex 或 Python 即可运行管理中心。** 技能本身可能需要额外的软件或依赖。
+
+![v1.6.0 卡片视图，使用示例技能](https://raw.githubusercontent.com/Hsilent7/skills-manager/v1.6.0/docs/cards.png)
+
+## v1.6.0 更新
+
+- **界面更简洁。** 新增叠层星芒图标，侧栏按「技能库」和「管理」分组。个人技能可直接在卡片上启用或禁用。
+- **两种浏览方式。** 在搜索框右侧切换卡片和[紧凑列表](https://raw.githubusercontent.com/Hsilent7/skills-manager/v1.6.0/docs/list.png)，下次打开会保留选择。
+- **市场搜索更方便。** 输入关键词可筛选精选技能，按 Enter 搜索 GitHub。修复相似仓库名被误标为已安装的问题。
+- **修复两处文件管理问题。**「比较说明」可正常读取备份。点击技能「更新」会先请求确认，取消后不会提交更新任务。
 
 ## 开始使用
 
-1. 在发布页的 Assets 下载 `SkillsManager-Desktop-1.5.0-win-x64.zip`。
-2. 右键选择「全部解压」，双击解压目录中的 `SkillsManager.exe`。
-3. 首次打开选择独立技能库或已有技能目录。
-4. 点击「技能市场」，输入关键词后点击「搜索 GitHub」，浏览仓库并选择技能导入。也可以直接粘贴仓库地址。
-5. 在「AI 平台」设置实际技能目录，确认后关联技能。目标应用需要支持本地技能。
+### 1. 下载并打开
 
-关闭桌面窗口会结束本次服务。需要 Microsoft Edge WebView2 Runtime。程序未签名，请从本仓库发布页下载。升级前请退出旧版。
+1. 在 [v1.6.0 发布页](https://github.com/Hsilent7/skills-manager/releases/tag/v1.6.0) 的 **Assets（附件）** 中下载 `SkillsManager-Desktop-1.6.0-win-x64.zip`。手动升级前先退出旧版。
+2. 右键点击压缩包，选择「全部解压」。打开解压后的文件夹，双击 `SkillsManager.exe`。
+3. 程序会打开独立的桌面窗口。若窗口无法显示，请检查 Microsoft Edge WebView2 Runtime 是否已安装，并确认没有其他实例正在运行。
 
-## 主要功能
+### 2. 添加第一个技能
 
-- 独立技能库、自定义目录、搜索和收藏。
-- GitHub 在线搜索、仓库技能目录浏览、PPT Master 等名称变体匹配。
-- 平台目录建议、手动配置、关联与取消关联。
-- SKILL.md 编辑、保存前备份、备份比较、回收站与恢复。
-- 技能组合清单、同名提示。
-- 手动检查管理中心更新，查看说明并确认后下载。可校验的 Windows 发布包会在关闭程序后替换并重启。
+**已经下载过技能？** 打开「技能文件夹」→「浏览…」，选择包含 `SKILL.md` 的文件夹，或同时包含多个技能文件夹的上一级目录，点击「添加文件夹」。文件留在原处。
+
+**还没有技能？** 在「技能市场」输入关键词，点击「搜索 GitHub」→「浏览技能」，选择要导入的 `SKILL.md`。也可点击右上角「导入技能」，粘贴公开仓库地址或包含该文件的 GitHub 子目录链接。安装前请核对来源、许可和依赖。
+
+首次设置时可选「独立技能库」或已有目录。以后可在「技能文件夹」→「初始设置」中更改。更改默认位置不会移动已有技能。
+
+点击「开始安装」，等待下载和校验完成。在「我的安装」中搜索技能名称，打开「详情」核对安装路径。
+
+### 3. 选一个 AI 使用
+
+在技能卡片上点击「选择 AI」，选好平台，补充具体任务后发送。例如，选中 PPT 技能后可以输入「请用这个技能为新员工培训制作 5 页演示文稿」。
+
+- **找不到常用平台？** 打开「AI 平台」→「检测新平台」，勾选后点击「导入所选」。也可在「平台目录」查看建议路径，或用「添加平台」手动填写应用路径或网址。
+- **想让平台直接发现技能？** 确认应用支持本地技能，填好该平台实际扫描的技能目录，再点「管理」→ 勾选技能 →「关联所选」。在目标应用中新开对话，必要时重启应用。
+- **AI 仍然找不到技能？** 管理中心显示「已关联」只表示文件已连接。若使用豆包等能读取本机文件的客户端，可复制带 `SKILL.md` 完整路径的指令，请它先读取文件并返回技能名称。网页端若无法访问本机路径，可在对方支持导入时使用导出的 ZIP。
+
+### 4. 退出和更新管理中心
+
+关闭桌面窗口或点击「退出服务」会停止本次服务。下次双击 `SkillsManager.exe` 即可。
+
+点击侧栏底部的下载图标「检查管理中心更新」查看发布说明，电源图标用于退出服务。v1.5.0 用户也可从旧版的「检查管理中心更新」升级。程序目录需可写，确认后会下载、校验并重启，原程序会保留为 `.previous` 副本。若无法自动更新，请从发布页手动下载。
+
+## 日常管理
+
+| 我想做什么 | 操作 |
+| --- | --- |
+| 查找或收藏技能 | 按名称、用途或路径搜索，点星标收藏。首页默认只显示可管理的技能。关闭「仅可管理」或在旧版点击「取消筛选」即可查看只读项。 |
+| 整理技能组合 | 在「技能组合」保存常用的已启用技能清单。删除组合会保留技能文件。 |
+| 编辑技能说明 | 在「详情」中编辑 `SKILL.md`。保存变更前会自动备份，可在「备份中心」点击「比较说明」查看与当前文件的差异。 |
+| 更新技能 | 在「详情」中检查通过管理中心导入的技能。确认更新后程序会先备份，再用远程版本替换本地文件。 |
+| 停止管理一个文件夹 | 在「技能文件夹」中移除目录，原文件保留。要停止平台共享，请先在平台管理中「取消所选关联」。 |
+| 删除或找回技能 | 将技能移入回收站后，可在「备份中心」恢复。备份仍占磁盘空间，永久删除仅清除选中的版本，无法撤销。 |
 
 ## 文件和权限
 
-程序使用本机回环地址显示桌面界面。技能库和备份保存在 `%LOCALAPPDATA%\SkillsManager`，自定义目录由用户选择。目录联接中的修改会影响原技能。联网搜索、导入和检查更新会访问 GitHub。匿名访问可能遇到频率限制。安装技能前请检查来源、许可和依赖。备份可能含个人资料，分享前请检查。
+桌面窗口使用本机服务 `127.0.0.1:18765`。Windows 免安装包未做代码签名，请从本仓库的发布页下载。
 
-自动更新需要程序所在目录可写以及发布附件的 SHA-256 摘要。更新前程序会保留 `.previous` 副本。旧版需手动升级一次。
+| 操作 | 读取或修改的内容 |
+| --- | --- |
+| 扫描技能 | 读取你添加的目录，以及当前用户已有的 `.codex\skills`、`.agents\skills` 和 `.codex\plugins\cache`。系统技能、插件缓存和外部链接只读。 |
+| 保存数据 | `%LOCALAPPDATA%\SkillsManager` 保存备份、来源记录、文件夹、技能组合、平台设置和关联记录。独立库首次安装时创建在该目录的 `skills` 下。收藏、平台偏好和默认安装位置保存在桌面窗口的 WebView2 本地存储中。 |
+| 检测和关联平台 | 检查常用命令、桌面和开始菜单快捷方式。关联时需要写入目标技能目录。Windows 目录联接指向原文件，修改共享内容也会修改源文件。 |
+| 切换 Codex 个人技能 | 修改 `%USERPROFILE%\.codex\config.toml`，上一份配置保存在同目录的 `config.toml.manager-bak`。重启 Codex 生效。该开关仅控制 Codex。 |
+| 下载和检查更新 | 技能市场、导入和检查更新会访问 GitHub，匿名访问有频率限制。优先用 `curl` 下载 ZIP。备用下载和检查技能更新需要 Git for Windows。管理中心更新单独检查 GitHub Releases 和附件的 SHA-256。 |
+| 备份、恢复与导出 | 恢复只还原技能目录，不恢复平台开关或运行依赖。备份和导出包可能含个人资料，分享前请检查文件。旧开发版的 `local` 备份请另行保留。 |
 
-## 开发
+## 开发和构建
 
-Windows、Python 3.12 环境中执行：
+在 Windows x64、Python 3.12 的独立虚拟环境中执行以下命令。
 
-```powershell
+~~~powershell
 python -m pip install -r requirements.txt
 python verify.py
 python manager.py
-python -m PyInstaller --onefile --windowed --name SkillsManager --collect-all webview --add-data "index.html;." manager.py
-```
+node --test tests/actions.test.js
+python build_release.py
+~~~
 
-需要 WebView2 Runtime。分发时附带 LICENSE 和第三方许可。
+关闭调试窗口后再打包。前端测试使用 Node.js 24 内置模块。构建脚本将程序打包到 `dist\v1.6.0`，同时生成包含说明和许可证的 ZIP 以及 `SHA256SUMS.txt`。
+
+开发前请阅读 [协作规范](https://github.com/Hsilent7/skills-manager/blob/main/AGENTS.md) 和 [项目状态与待办](https://github.com/Hsilent7/skills-manager/blob/main/PROJECT_STATUS.md)。

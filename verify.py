@@ -5,13 +5,18 @@ with tempfile.TemporaryDirectory() as t:
     m.data=m.home/'data'
     p=m.home/'.codex/skills/demo'
     p.mkdir(parents=True)
-    (p/'SKILL.md').write_text('---\nname: demo\ndescription: test\n---\n')
+    skill=p/'SKILL.md'
+    skill.write_text('---\nname: demo\ndescription: test\n---\n原文\n',encoding='utf-8-sig')
     f=m.home/'.codex/config.toml'
     f.write_text('# hello\n[other]\nx=1\n')
     client=m.app.test_client()
-    def call(a,id=''):
-        r=client.post('/api',base_url='http://'+m.host,headers={'Origin':'http://'+m.host,'X-Key':m.key},json=dict(a=a,id=id))
-        assert r.status_code==200,r.json
+    icon=client.get('/assets/skills-manager.svg',base_url='http://'+m.host)
+    assert icon.status_code==200 and icon.mimetype=='image/svg+xml'
+    assert icon.data==(m.base/'assets/skills-manager.svg').read_bytes()
+    icon.close()
+    def call(a,id='',expected=200,**kwargs):
+        r=client.post('/api',base_url='http://'+m.host,headers={'Origin':'http://'+m.host,'X-Key':m.key},json=dict(a=a,id=id,**kwargs))
+        assert r.status_code==expected,r.json
         return r.json
     i=call('list')['items'][0]['id']
     for state in [False,True]:
@@ -19,12 +24,22 @@ with tempfile.TemporaryDirectory() as t:
         assert m.scan()[i]['enabled']==state and '# hello' in f.read_text()
     call('remove',i)
     assert not p.exists()
-    call('restore',next(iter(m.backups())))
+    removed,=call('list')['trash']
+    assert '-原文' in call('backup-diff',removed)['diff']
+    call('restore',removed)
     assert m.meta(p)[0]=='demo'
-    print('OK')
+    assert not m.backups()
 
     d=call('edit-read',i)
-    r=client.post('/api',base_url='http://'+m.host,headers={'Origin':'http://'+m.host,'X-Key':m.key},json=dict(a='edit-save',id=i,url=dict(etag=d['etag'],content=d['content']+'\nNew text\n')))
-    assert r.status_code==200,r.json
-    assert 'New text' in (p/'SKILL.md').read_text('utf8')
-
+    updated=d['content'].replace('原文','新内容')
+    call('edit-save',i,url=dict(etag=d['etag'],content=updated))
+    assert m.read(skill)==updated
+    saved,=m.backups()
+    diff=call('backup-diff',saved)['diff'].splitlines()
+    assert '-原文' in diff and '+新内容' in diff and '-\ufeff---' not in diff
+    conflict=call('edit-save',i,expected=400,url=d)
+    assert '文件已变化' in conflict['error'] and m.read(skill)==updated
+    call('restore',saved)
+    assert m.read(skill)==d['content']
+    assert call('backup-diff',saved)['diff']=='内容一致'
+    print('OK')
